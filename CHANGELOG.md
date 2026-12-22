@@ -5,6 +5,22 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.10.0] - 2026-12-22
+
+### Added
+
+- GitHub stars and total npm downloads in the landing page hero, linked to the repository and the npm package. The numbers are read from the public GitHub and npm APIs when the page loads, and each one stays hidden if its API is unavailable.
+- `npm run merge -- <PR>` waits for the pull request checks and squash-merges it only if they all pass, then deletes the branch. Without a number it uses the pull request of the current branch.
+
+### Changed
+
+- CI workflow restructured: `pr-checks.yml` is now `pull-request.yml` ("Pull Request · CI"), with separate jobs for version policy, static analysis, security audit (`npm audit` on the runtime dependencies), unit tests, package build, smoke tests and site build. Tests and builds only start once the version and changelog check, the static analysis and the security audit pass. The smoke tests live in `scripts/smoke-test.sh` and run every scenario on the latest Node 24.x and 26.x.
+- Release workflow renamed to "Main · Release & Deploy" and split into verify, npm publish, GitHub release and site deploy jobs, each with only the permissions it needs.
+
+### Fixed
+
+- Smoke test checks for content that must not be present now fail the job. Before, the shell ignored them.
+
 ## [1.9.0] - 2026-10-26
 
 ### Added

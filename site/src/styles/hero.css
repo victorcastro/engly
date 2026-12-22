@@ -63,6 +63,13 @@
   font-family: var(--mono);
 }
 
+.hero-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  min-height: 1.6em;
+}
+
 .terminal {
   background: var(--term);
   border: 1px solid var(--tline);

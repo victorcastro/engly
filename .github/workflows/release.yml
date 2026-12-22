@@ -1,4 +1,4 @@
-name: Release
+name: Main · Release & Deploy
 
 on:
   push:
@@ -12,30 +12,28 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
-    name: Tag, release and publish
+  verify:
+    name: Verify
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    permissions:
-      contents: write # create the tag and the GitHub release
-      id-token: write # npm trusted publishing (OIDC) and provenance
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.metadata.outputs.version }}
+      tag: ${{ steps.metadata.outputs.tag }}
+      prerelease: ${{ steps.metadata.outputs.prerelease }}
+      dist_tag: ${{ steps.metadata.outputs.dist_tag }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-          registry-url: https://registry.npmjs.org
-      # Trusted publishing needs npm 11.5.1 or later.
-      - run: npm install -g npm@latest
-      - run: npm ci
-      - run: npm run lint
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run build
-
-      - name: Read version
-        id: version
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Setup project
+        uses: ./.github/actions/setup-project
+      - name: Lint (Biome)
+        run: npm run lint
+      - name: Type check (tsc)
+        run: npm run typecheck
+      - name: Run tests (Vitest)
+        run: npm test
+      - name: Resolve release metadata
+        id: metadata
         run: |
           version=$(node -p "require('./package.json').version")
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -48,10 +46,29 @@ jobs:
             echo "dist_tag=latest" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Publish to npm
+  publish-npm:
+    name: Publish to npm
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Setup project
+        uses: ./.github/actions/setup-project
+        with:
+          registry-url: https://registry.npmjs.org
+      - name: Upgrade npm for trusted publishing (>= 11.5.1)
+        run: npm install -g npm@latest
+      - name: Compile CLI (tsup)
+        run: npm run build
+      - name: Publish package with provenance
         env:
-          VERSION: ${{ steps.version.outputs.version }}
-          DIST_TAG: ${{ steps.version.outputs.dist_tag }}
+          VERSION: ${{ needs.verify.outputs.version }}
+          DIST_TAG: ${{ needs.verify.outputs.dist_tag }}
         run: |
           name=$(node -p "require('./package.json').name")
           if npm view "$name@$VERSION" version >/dev/null 2>&1; then
@@ -60,12 +77,22 @@ jobs:
             npm publish --provenance --access public --tag "$DIST_TAG"
           fi
 
-      - name: Create tag and GitHub release
+  github-release:
+    name: Create GitHub Release
+    needs: [verify, publish-npm]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Create tag and release from changelog
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.version.outputs.version }}
-          TAG: ${{ steps.version.outputs.tag }}
-          PRERELEASE: ${{ steps.version.outputs.prerelease }}
+          VERSION: ${{ needs.verify.outputs.version }}
+          TAG: ${{ needs.verify.outputs.tag }}
+          PRERELEASE: ${{ needs.verify.outputs.prerelease }}
         run: |
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "::notice::Release $TAG already exists, skipping."
@@ -80,38 +107,39 @@ jobs:
           if [ "$PRERELEASE" = "true" ]; then flags+=(--prerelease); fi
           gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" --notes-file release-notes.md "${flags[@]}"
 
-  pages:
-    name: Deploy landing page
-    needs: release
+  deploy-site:
+    name: Deploy Site (GitHub Pages)
+    needs: github-release
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: read
-      pages: write # deploy to GitHub Pages
-      id-token: write # verify the deployment source
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
-    defaults:
-      run:
-        working-directory: site
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Setup project
+        uses: ./.github/actions/setup-project
         with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: site/package-lock.json
-      - id: pages
+          working-directory: site
+      - name: Configure GitHub Pages
+        id: pages
         uses: actions/configure-pages@v6
-      - run: npm ci
-      - run: npm run build
+      - name: Build static site (Astro)
+        working-directory: site
+        run: npm run build
         env:
           SITE_URL: ${{ steps.pages.outputs.origin }}
           BASE_PATH: ${{ steps.pages.outputs.base_path }}
           PUBLIC_GA_ID: ${{ vars.PUBLIC_GA_ID }}
-      - uses: actions/upload-pages-artifact@v5
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v5
         with:
           path: site/dist
-      - id: deployment
+      - name: Deploy to GitHub Pages
+        id: deployment
         uses: actions/deploy-pages@v5

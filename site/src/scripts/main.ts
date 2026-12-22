@@ -5,3 +5,4 @@ import './copy';
 import './faq';
 import './terminal';
 import './analytics';
+import './stats';

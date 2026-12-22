@@ -1,6 +1,6 @@
 {
   "name": "engly",
-  "version": "1.9.0",
+  "version": "1.10.0",
   "description": "Your English coach for AI prompts. One command. Every agent. Always on.",
   "type": "module",
   "bin": {
@@ -26,6 +26,7 @@
     "format": "biome format --write .",
     "check-version": "node scripts/check-version.mjs",
     "evals": "node evals/run.mjs",
+    "merge": "sh -c 'gh pr checks \"$@\" --watch --fail-fast && gh pr merge \"$@\" --squash --delete-branch' merge",
     "prepublishOnly": "npm run build"
   },
   "keywords": [
