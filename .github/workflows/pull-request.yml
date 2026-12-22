@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   version-policy:
-    name: Version Policy
+    name: Version & Changelog
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -27,7 +27,7 @@ jobs:
         run: git fetch --no-tags --depth=1 origin "${BASE_REF}"
         env:
           BASE_REF: ${{ github.base_ref }}
-      - name: Validate SemVer bump and changelog entry
+      - name: Require a version above the base branch and its changelog entry
         run: npm run check-version
         env:
           BASE_REF: ${{ github.base_ref }}
@@ -48,6 +48,7 @@ jobs:
 
   unit-tests:
     name: Unit Tests
+    needs: [version-policy, static-analysis]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -60,6 +61,7 @@ jobs:
 
   build-package:
     name: Build Package
+    needs: [version-policy, static-analysis]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -112,6 +114,7 @@ jobs:
 
   build-site:
     name: Build Site
+    needs: [version-policy, static-analysis]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
