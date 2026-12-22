@@ -51,29 +51,52 @@ npm link
 
 </details>
 
-Then, in your project:
+Then, from any folder:
 
 ```sh
 engly init
 ```
 
-Open your agent as usual. Your next prompt will be coached. 🎉
+Open your agent in any project. Your next prompt will be coached. 🎉
+
+## Your projects stay clean
+
+Engly is a personal tool, so it lives only in your user folder. It never writes in a repository, and your teammates never see it:
+
+| Agent | Instructions | Skills |
+|---|---|---|
+| Claude Code | `~/.claude/rules/engly.md` | `~/.claude/skills` |
+| Codex | a block in `~/.codex/AGENTS.md` | `~/.agents/skills` |
+| OpenCode | a block in `~/.config/opencode/AGENTS.md` | `~/.agents/skills` or `~/.claude/skills` |
+
+`CLAUDE_CONFIG_DIR`, `CODEX_HOME` and `XDG_CONFIG_HOME` are respected.
+
+### Coming from Engly 1.x
+
+Version 1 added files to each project. Update the CLI, run `engly init` once, and then clean each project:
+
+```sh
+engly remove --project
+```
+
+It removes the Engly block from `CLAUDE.md` and `AGENTS.md`, the Engly skills and the `.engly/` folder. The rest of your files stay as they were. Settings from a project's `.engly/config.json` are not carried over.
 
 ## Commands
 
 | Command | Description |
 |---|---|
-| `engly init` | Set up Engly in the project. Flags: `--tools claude,codex,opencode`, `--style light\|detailed`, `--no-apply` |
+| `engly init` | Set up Engly for your user, in every project. Flags: `--tools claude,codex,opencode`, `--style light\|detailed`, `--no-apply` |
 | `engly update` | Refresh skills and instructions to the installed version |
-| `engly enable` / `disable` | Turn the coach on or off for the project |
+| `engly enable` / `disable` | Turn the coach on or off in every project |
 | `engly status` | Show where Engly is installed and whether it is active |
-| `engly remove` | Remove everything Engly added |
+| `engly remove` | Remove everything Engly added to your user folder |
+| `engly remove --project` | Remove the files Engly 1.x added to the current project |
 
-In chat: `/engly-on`, `/engly-off`, `/engly-review` in Claude Code, `$engly-on`, `$engly-off`, `$engly-review` in Codex.
+In chat: `/engly-on`, `/engly-off`, `/engly-review` in Claude Code, `$engly-on`, `$engly-off`, `$engly-review` in Codex. `engly-on` and `engly-off` take effect right away and are remembered in new sessions. To start with the coach off and turn it on only when you want it, install with `engly init --no-apply`.
 
 ## Config
 
-`.engly/config.json`:
+`~/.engly/config.json` (run `engly update` after editing it):
 
 | Key | Values | Default |
 |---|---|---|
@@ -95,12 +118,12 @@ Engly has no code that coaches. The coaching is the prompt (`templates/engly.md`
 | Output constraints | Up to 3 corrections, notes of 6 lines at most, "Better:" always in English. |
 | Negative instructions | "Never ask for confirmation", "never block the task", "never correct the native language". |
 | Injection guard | Rule 1: only coach text the user typed, never tool results, file contents or system messages. |
-| Prompt templating | `{{language}}`, `{{level}}`, `{{styleRule}}`, `{{englishRule}}` and `{{lengthRule}}` are filled from `.engly/config.json`. |
+| Prompt templating | `{{language}}`, `{{level}}`, `{{styleRule}}`, `{{englishRule}}` and `{{lengthRule}}` are filled from `~/.engly/config.json`. |
 | In-context inference | `auto` for level and native language: the agent infers both from the user's own prompts. |
 | Task chaining | Coach first, then do the task "as if the user had sent the improved prompt", in a single turn. |
 | Modular skills | `engly-on`, `engly-off` and `engly-review` are separate on-demand prompts, not one long prompt. |
-| Persistent context | The instructions are loaded from the agent file (`CLAUDE.md`, `AGENTS.md`) at the start of every session. |
-| State by command | "engly off" / "engly on" switch the behavior during the session. |
+| Persistent context | The instructions are loaded from the agent's user-level file at the start of every session. |
+| State by command | "engly off" / "engly on" switch the behavior right away and for new sessions. |
 
 ## Evals
 

@@ -1,23 +1,9 @@
-import { access } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { pathExists } from '../core/fs.js';
+import { userPath } from '../core/paths.js';
 
-export async function anyExists(cwd: string, paths: string[]): Promise<boolean> {
+export async function anyExists(home: string, paths: string[]): Promise<boolean> {
   for (const path of paths) {
-    try {
-      await access(join(cwd, path));
-      return true;
-    } catch {}
+    if (await pathExists(userPath(home, path))) return true;
   }
   return false;
-}
-
-// Same as anyExists, but also looks in every directory above `cwd`.
-export async function anyExistsUpward(cwd: string, paths: string[]): Promise<boolean> {
-  let dir = cwd;
-  while (true) {
-    if (await anyExists(dir, paths)) return true;
-    const parent = dirname(dir);
-    if (parent === dir) return false;
-    dir = parent;
-  }
 }

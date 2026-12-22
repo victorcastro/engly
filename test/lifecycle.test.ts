@@ -1,545 +1,324 @@
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import * as p from '@clack/prompts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runInit } from '../src/commands/init.js';
 import { runRemove } from '../src/commands/remove.js';
 import { setEnabled } from '../src/commands/set-enabled.js';
 import { runStatus } from '../src/commands/status.js';
 import { runUpdate } from '../src/commands/update.js';
+import { warnIfProjectInstall } from '../src/core/legacy.js';
 import { packageVersion } from '../src/core/paths.js';
+import { projectScope, userScope } from '../src/core/scope.js';
 
 vi.mock('@clack/prompts');
 
-let root: string;
+const RULE = '.claude/rules/engly.md';
+const CODEX = '.codex/AGENTS.md';
+const OPENCODE = '.config/opencode/AGENTS.md';
+const COACH = 'Engly – English coach';
+const USER_TEXT = '# My preferences\n\nUse tabs.\n';
+
+let home: string;
+let isTTY: PropertyDescriptor | undefined;
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), 'engly-lifecycle-'));
+  vi.clearAllMocks();
+  home = await mkdtemp(join(tmpdir(), 'engly-lifecycle-'));
+  isTTY = Object.getOwnPropertyDescriptor(process.stdin, 'isTTY');
+  Object.defineProperty(process.stdin, 'isTTY', { value: false, configurable: true });
 });
 
 afterEach(async () => {
+  vi.unstubAllEnvs();
+  if (isTTY) Object.defineProperty(process.stdin, 'isTTY', isTTY);
+  else Reflect.deleteProperty(process.stdin, 'isTTY');
   process.exitCode = undefined;
-  await rm(root, { recursive: true, force: true });
+  await rm(home, { recursive: true, force: true });
 });
 
-const read = (file: string) => readFile(join(root, file), 'utf8');
+const read = (file: string) => readFile(join(home, file), 'utf8');
 const write = async (file: string, text: string) => {
-  await mkdir(join(root, file, '..'), { recursive: true });
-  await writeFile(join(root, file), text);
+  await mkdir(join(home, file, '..'), { recursive: true });
+  await writeFile(join(home, file), text);
 };
 const exists = (file: string) =>
-  stat(join(root, file)).then(
+  stat(join(home, file)).then(
     () => true,
     () => false,
   );
-const install = (options: { apply?: boolean; tools?: string } = {}) =>
-  runInit({ tools: options.tools ?? 'claude', apply: options.apply ?? true }, root);
-const config = async () => JSON.parse(await read('.engly/config.json')) as { enabled: boolean; version: string };
+const install = (tools = 'claude', apply = true) => runInit({ tools, apply }, home);
+const config = async () => JSON.parse(await read('.engly/config.json'));
+const setConfig = async (values: object) =>
+  write('.engly/config.json', JSON.stringify({ ...(await config()), ...values }));
+const warnings = () => vi.mocked(p.log.warn).mock.calls.join('\n');
+const note = () => vi.mocked(p.note).mock.calls.join('\n');
+const outro = () => vi.mocked(p.outro).mock.calls.join('\n');
 
-const USER_TEXT = '# My project\n\nUse tabs.\n\n## Tests\n\nRun npm test.\n';
+describe('init', () => {
+  it('asks for --tools when there is no terminal', async () => {
+    await expect(runInit({ apply: true }, home)).rejects.toThrow('Pass the agents with --tools');
+    expect(await readdir(home)).toEqual([]);
+  });
+
+  it('installs Claude Code in its own rule file and leaves CLAUDE.md alone', async () => {
+    await write('.claude/CLAUDE.md', USER_TEXT);
+    await install();
+    expect(await read(RULE)).toContain(COACH);
+    expect(await read('.claude/CLAUDE.md')).toBe(USER_TEXT);
+    expect(await config()).toMatchObject({ enabled: true, tools: ['claude'] });
+  });
+
+  it('adds the block to the global files of Codex and OpenCode', async () => {
+    await write(CODEX, USER_TEXT);
+    await install('codex,opencode');
+    const text = await read(CODEX);
+    expect(text.startsWith(USER_TEXT)).toBe(true);
+    expect(text).toContain(COACH);
+    expect(await read(OPENCODE)).toContain(COACH);
+    expect(await exists('.agents/skills/engly-on/SKILL.md')).toBe(true);
+    expect(await exists('.claude')).toBe(false);
+  });
+
+  it('uses AGENTS.override.md when Codex would read it instead of AGENTS.md', async () => {
+    await write('.codex/AGENTS.override.md', USER_TEXT);
+    await install('codex');
+    expect(await read('.codex/AGENTS.override.md')).toContain(COACH);
+    expect(await exists(CODEX)).toBe(false);
+  });
+
+  it('puts the block near the top of a long Codex file', async () => {
+    await write(CODEX, 'A line of user content.\n'.repeat(1200));
+    await install('codex');
+    expect((await read(CODEX)).startsWith('<!-- engly:start')).toBe(true);
+    expect(warnings()).toContain('near the top');
+  });
+
+  it('can be repeated without duplicating the block', async () => {
+    await install('codex');
+    const before = await read(CODEX);
+    await install('codex');
+    expect(await read(CODEX)).toBe(before);
+  });
+
+  it('leaves the coach off with --no-apply, and enable turns it on', async () => {
+    await install('claude', false);
+    expect(await exists(RULE)).toBe(false);
+    expect((await config()).enabled).toBe(false);
+    await setEnabled(home, true);
+    expect(await read(RULE)).toContain(COACH);
+  });
+
+  it('changes nothing when the markers are broken', async () => {
+    await write(CODEX, '<!-- engly:end -->\n');
+    await expect(install('codex')).rejects.toThrow('~/.codex/AGENTS.md: Expected exactly one Engly block');
+    expect(await exists('.engly')).toBe(false);
+  });
+
+  it('warns when OpenCode stops reading the CLAUDE.md of the user', async () => {
+    await write('.claude/CLAUDE.md', USER_TEXT);
+    await install('opencode');
+    expect(warnings()).toContain('OpenCode reads ~/.claude/CLAUDE.md only while');
+  });
+
+  it('follows the folder variables of the agents', async () => {
+    vi.stubEnv('CLAUDE_CONFIG_DIR', join(home, 'custom'));
+    await install();
+    expect(await exists('custom/rules/engly.md')).toBe(true);
+    expect(await exists('custom/skills/engly-on/SKILL.md')).toBe(true);
+    expect(await exists('.claude')).toBe(false);
+  });
+});
 
 describe('disable and enable', () => {
-  it('empties the block on disable and restores it on enable', async () => {
-    await write('CLAUDE.md', USER_TEXT);
+  it('deletes a file that only had the block and creates it again', async () => {
     await install();
-
-    await setEnabled(root, false);
-    expect(await read('CLAUDE.md')).toBe(
-      `${USER_TEXT}\n<!-- engly:start v${packageVersion()} -->\n<!-- engly:end -->\n`,
-    );
+    const before = await read(RULE);
+    await setEnabled(home, false);
+    expect(await exists(RULE)).toBe(false);
     expect((await config()).enabled).toBe(false);
-
-    await setEnabled(root, true);
-    expect(await read('CLAUDE.md')).toBe(
-      `${USER_TEXT}\n<!-- engly:start v${packageVersion()} -->\n@.engly/engly.md\n<!-- engly:end -->\n`,
-    );
-    expect((await config()).enabled).toBe(true);
+    await setEnabled(home, true);
+    expect(await read(RULE)).toBe(before);
   });
 
-  it('keeps the block near the top when disabling and enabling', async () => {
-    await write('CLAUDE.md', `${'A line of user content.\n'.repeat(250)}`);
+  it('empties and restores the block in a file with user content', async () => {
+    await write(CODEX, USER_TEXT);
+    await install('codex');
+    const before = await read(CODEX);
+    await setEnabled(home, false);
+    expect(await read(CODEX)).toBe(`${USER_TEXT}\n<!-- engly:start v${packageVersion()} -->\n<!-- engly:end -->\n`);
+    await setEnabled(home, true);
+    expect(await read(CODEX)).toBe(before);
+  });
+
+  it('says so when nothing changes', async () => {
     await install();
-    expect((await read('CLAUDE.md')).startsWith('<!-- engly:start')).toBe(true);
-
-    await setEnabled(root, false);
-    expect((await read('CLAUDE.md')).startsWith('<!-- engly:start')).toBe(true);
-    await setEnabled(root, true);
-    expect((await read('CLAUDE.md')).startsWith('<!-- engly:start')).toBe(true);
+    await setEnabled(home, true);
+    expect(outro()).toContain('already enabled');
+    await setEnabled(home, false);
+    await setEnabled(home, false);
+    expect(outro()).toContain('already disabled');
   });
 
-  it('does not write anything when the state is already the one asked for', async () => {
-    await write('CLAUDE.md', USER_TEXT);
-    await install();
-    const before = await read('CLAUDE.md');
-
-    await setEnabled(root, true);
-    expect(await read('CLAUDE.md')).toBe(before);
-    expect(process.exitCode).toBeUndefined();
+  it('turns off agents that are no longer in the config', async () => {
+    await install('claude,codex');
+    await install('claude');
+    await setEnabled(home, false);
+    expect(await exists(CODEX)).toBe(false);
   });
 
-  it('does not change the version the files were written with', async () => {
-    await write('CLAUDE.md', USER_TEXT);
-    await install();
-    await write('CLAUDE.md', (await read('CLAUDE.md')).replace(/engly:start v[^ ]+/, 'engly:start v0.0.1'));
-    await write('.engly/config.json', JSON.stringify({ ...(await config()), version: '0.0.1' }));
-
-    await setEnabled(root, false);
-    expect(await read('CLAUDE.md')).toContain('<!-- engly:start v0.0.1 -->');
-    expect((await config()).version).toBe('0.0.1');
-  });
-
-  it('brings back .engly/engly.md on enable when it was deleted', async () => {
-    await write('CLAUDE.md', USER_TEXT);
-    await install();
-    await setEnabled(root, false);
-    await rm(join(root, '.engly/engly.md'));
-
-    await setEnabled(root, true);
-    expect(await read('.engly/engly.md')).toContain('Engly – English coach');
-  });
-
-  it('syncs the config when only the config disagrees with the block', async () => {
-    await write('CLAUDE.md', USER_TEXT);
-    await install();
-    await write('.engly/config.json', JSON.stringify({ ...(await config()), enabled: false }));
-
-    await setEnabled(root, true);
-    expect((await config()).enabled).toBe(true);
-    expect(await read('CLAUDE.md')).toContain('@.engly/engly.md');
-  });
-
-  it('asks for "engly init" and changes nothing when there is no block', async () => {
-    await install({ apply: false });
-    expect(await exists('CLAUDE.md')).toBe(false);
-
-    await setEnabled(root, true);
-    await setEnabled(root, false);
-    expect(await exists('CLAUDE.md')).toBe(false);
-    expect(process.exitCode).toBe(1);
-  });
-
-  it('needs an installed project', async () => {
-    await expect(setEnabled(root, true)).rejects.toThrow('Engly is not installed here. Run "engly init" first.');
-  });
-
-  it('finds the block in AGENTS.md when a CLAUDE.md appeared after the install', async () => {
-    await write('AGENTS.md', USER_TEXT);
-    await install();
-    await write('CLAUDE.md', '# Written later\n');
-
-    await setEnabled(root, false);
-    expect(await read('AGENTS.md')).toContain('<!-- engly:start');
-    expect(await read('AGENTS.md')).not.toContain('@.engly/engly.md');
-    expect(await read('CLAUDE.md')).toBe('# Written later\n');
+  it('needs an install', async () => {
+    await expect(setEnabled(home, true)).rejects.toThrow('Engly is not installed. Run "engly init" first.');
   });
 });
 
 describe('update', () => {
-  it('refreshes the version, the instructions and the skills', async () => {
-    await write('CLAUDE.md', USER_TEXT);
+  it('refreshes the instructions, the skills and the version', async () => {
     await install();
-    await write('CLAUDE.md', (await read('CLAUDE.md')).replace(/engly:start v[^ ]+/, 'engly:start v0.0.1'));
-    await write('.engly/config.json', JSON.stringify({ ...(await config()), version: '0.0.1' }));
-    await write('.engly/engly.md', 'stale');
-    await rm(join(root, '.claude/skills/engly-off'), { recursive: true });
-
-    await runUpdate(root);
-
-    expect(await read('CLAUDE.md')).toBe(
-      `${USER_TEXT}\n<!-- engly:start v${packageVersion()} -->\n@.engly/engly.md\n<!-- engly:end -->\n`,
-    );
+    await setConfig({ version: '0.0.1', style: 'detailed' });
+    await write('.claude/skills/engly-on/SKILL.md', 'old');
+    await runUpdate(home);
+    expect(await read(RULE)).toContain('explain every mistake');
+    expect(await read('.claude/skills/engly-on/SKILL.md')).toContain('explain every mistake');
     expect((await config()).version).toBe(packageVersion());
-    expect(await read('.engly/engly.md')).toContain('Engly – English coach');
-    expect(await exists('.claude/skills/engly-off/SKILL.md')).toBe(true);
   });
 
-  it('uses the style from the config when it regenerates the instructions', async () => {
-    await write('CLAUDE.md', USER_TEXT);
+  it('keeps the coach off', async () => {
     await install();
-    await write('.engly/config.json', JSON.stringify({ ...(await config()), style: 'detailed' }));
-
-    await runUpdate(root);
-    expect(await read('.engly/engly.md')).toContain('explain every mistake');
-  });
-
-  it('keeps a disabled block empty', async () => {
-    await write('CLAUDE.md', USER_TEXT);
-    await install();
-    await setEnabled(root, false);
-
-    await runUpdate(root);
-    expect(await read('CLAUDE.md')).toBe(
-      `${USER_TEXT}\n<!-- engly:start v${packageVersion()} -->\n<!-- engly:end -->\n`,
-    );
-  });
-
-  it('does not add a block when there is none', async () => {
-    await install({ apply: false });
-    await runUpdate(root);
-    expect(await exists('CLAUDE.md')).toBe(false);
-    expect(await exists('AGENTS.md')).toBe(false);
-    expect(await exists('.engly/engly.md')).toBe(true);
+    await setEnabled(home, false);
+    await runUpdate(home);
+    expect(await exists(RULE)).toBe(false);
   });
 
   it('keeps the CRLF line endings', async () => {
-    await write('CLAUDE.md', USER_TEXT.replace(/\n/g, '\r\n'));
-    await install();
-    await write('CLAUDE.md', (await read('CLAUDE.md')).replace(/engly:start v[^ ]+/, 'engly:start v0.0.1'));
-
-    await runUpdate(root);
-    const text = await read('CLAUDE.md');
-    expect(text).toContain(`<!-- engly:start v${packageVersion()} -->\r\n@.engly/engly.md\r\n<!-- engly:end -->`);
-    expect(text.replace(/\r\n/g, '')).not.toContain('\n');
+    await write(CODEX, USER_TEXT.replace(/\n/g, '\r\n'));
+    await install('codex');
+    await setConfig({ style: 'detailed' });
+    await runUpdate(home);
+    expect((await read(CODEX)).replace(/\r\n/g, '')).not.toContain('\n');
   });
 
-  it('needs an installed project', async () => {
-    await expect(runUpdate(root)).rejects.toThrow('Engly is not installed here. Run "engly init" first.');
-  });
-
-  it('changes nothing when the markers are broken', async () => {
-    await write('CLAUDE.md', '<!-- engly:start v1.0.0 -->\nno end marker\n');
-    await write('.engly/config.json', JSON.stringify({ version: '1.0.0' }));
-
-    await expect(runUpdate(root)).rejects.toThrow(/^CLAUDE\.md: Expected exactly one Engly block/);
-    expect(await read('CLAUDE.md')).toBe('<!-- engly:start v1.0.0 -->\nno end marker\n');
-    expect(await exists('.engly/engly.md')).toBe(false);
+  it('needs an install', async () => {
+    await expect(runUpdate(home)).rejects.toThrow('Engly is not installed');
   });
 });
 
 describe('remove', () => {
-  it.each([
-    ['LF', '\n'],
-    ['CRLF', '\r\n'],
-  ])('leaves the agent file exactly as it was (%s)', async (_name, eol) => {
-    const original = USER_TEXT.replace(/\n/g, eol);
-    await write('CLAUDE.md', original);
-    await install();
+  const remove = () => runRemove(userScope(home), { yes: true });
 
-    await runRemove(root, { yes: true });
-
-    expect(await read('CLAUDE.md')).toBe(original);
-    expect(await exists('.engly')).toBe(false);
-    expect(await exists('.claude')).toBe(false);
-  });
-
-  it('removes a disabled block too', async () => {
-    await write('CLAUDE.md', USER_TEXT);
-    await install();
-    await setEnabled(root, false);
-
-    await runRemove(root, { yes: true });
-    expect(await read('CLAUDE.md')).toBe(USER_TEXT);
-  });
-
-  it('leaves an empty file when the block was all it had', async () => {
-    await install();
-    expect(await exists('CLAUDE.md')).toBe(true);
-
-    await runRemove(root, { yes: true });
-    expect(await read('CLAUDE.md')).toBe('');
-    expect(await exists('.engly')).toBe(false);
-  });
-
-  it('keeps other skills and settings of the agent', async () => {
-    await write('CLAUDE.md', USER_TEXT);
-    await install();
+  it('leaves the user files exactly as they were', async () => {
+    await write(CODEX, USER_TEXT);
     await write('.claude/skills/mine/SKILL.md', 'mine');
-    await write('.claude/settings.json', '{}');
-
-    await runRemove(root, { yes: true });
+    await install('claude,codex');
+    await remove();
+    expect(await read(CODEX)).toBe(USER_TEXT);
     expect(await read('.claude/skills/mine/SKILL.md')).toBe('mine');
-    expect(await exists('.claude/settings.json')).toBe(true);
-    expect(await exists('.claude/skills/engly-on')).toBe(false);
+    expect(await readdir(join(home, '.claude/skills'))).toEqual(['mine']);
+    for (const path of [RULE, '.agents', '.engly']) expect(await exists(path)).toBe(false);
   });
 
-  it('removes the block from AGENTS.md when a CLAUDE.md appeared after the install', async () => {
-    await write('AGENTS.md', USER_TEXT);
-    await install();
-    await write('CLAUDE.md', '# Written later\n');
-
-    await runRemove(root, { yes: true });
-    expect(await read('AGENTS.md')).toBe(USER_TEXT);
-    expect(await read('CLAUDE.md')).toBe('# Written later\n');
-  });
-
-  it('still removes everything when the config is invalid', async () => {
-    await write('CLAUDE.md', USER_TEXT);
+  it('works with an invalid config', async () => {
     await install();
     await write('.engly/config.json', '{ not json');
-
-    await runRemove(root, { yes: true });
-    expect(await read('CLAUDE.md')).toBe(USER_TEXT);
+    await remove();
     expect(await exists('.engly')).toBe(false);
-  });
-
-  it('removes what is left when only the skills remain', async () => {
-    await install({ apply: false });
-    await rm(join(root, '.engly'), { recursive: true });
-
-    await runRemove(root, { yes: true });
-    expect(await exists('.claude')).toBe(false);
-  });
-
-  it('does nothing in a project without Engly', async () => {
-    await write('CLAUDE.md', USER_TEXT);
-    await runRemove(root, { yes: true });
-    expect(await read('CLAUDE.md')).toBe(USER_TEXT);
   });
 
   it('can be repeated', async () => {
-    await write('CLAUDE.md', USER_TEXT);
     await install();
-    await runRemove(root, { yes: true });
-    await runRemove(root, { yes: true });
-    expect(await read('CLAUDE.md')).toBe(USER_TEXT);
+    await remove();
+    await remove();
+    expect(outro()).toContain('Nothing to remove');
   });
 
   it('asks for --yes when there is no terminal', async () => {
-    await write('CLAUDE.md', USER_TEXT);
     await install();
-    const descriptor = Object.getOwnPropertyDescriptor(process.stdin, 'isTTY');
-    Object.defineProperty(process.stdin, 'isTTY', { value: false, configurable: true });
-    try {
-      await expect(runRemove(root, {})).rejects.toThrow('Run "engly remove --yes"');
-    } finally {
-      if (descriptor) Object.defineProperty(process.stdin, 'isTTY', descriptor);
-      else Reflect.deleteProperty(process.stdin, 'isTTY');
-    }
-    expect(await read('CLAUDE.md')).toContain('<!-- engly:start');
+    await expect(runRemove(userScope(home), {})).rejects.toThrow('Run "engly remove --yes"');
+    expect(await exists(RULE)).toBe(true);
+  });
+});
+
+describe('projects with Engly 1.x', () => {
+  const BLOCK = '<!-- engly:start v1.10.0 -->\n@.engly/engly.md\n<!-- engly:end -->\n';
+  const project = () => join(home, 'app');
+
+  beforeEach(async () => {
+    await write('app/CLAUDE.md', `# App\n\n${BLOCK}`);
+    await write('app/AGENTS.md', BLOCK);
+    await write('app/.engly/config.json', '{}');
+    await write('app/.claude/skills/engly-on/SKILL.md', '');
+    await write('app/.claude/settings.json', '{}');
   });
 
-  it('changes nothing when the markers are broken', async () => {
-    await write('CLAUDE.md', '<!-- engly:end -->\n');
-    await expect(runRemove(root, { yes: true })).rejects.toThrow(/Expected exactly one Engly block/);
-    expect(await read('CLAUDE.md')).toBe('<!-- engly:end -->\n');
+  it('warns about the old files, and not in a clean project or in the user folder', async () => {
+    await warnIfProjectInstall(project(), home);
+    expect(warnings()).toContain('CLAUDE.md, AGENTS.md, .engly/, .claude/skills/engly-on');
+    expect(warnings()).toContain('engly remove --project');
+
+    vi.clearAllMocks();
+    await install();
+    await mkdir(join(home, 'clean'));
+    await warnIfProjectInstall(join(home, 'clean'), home);
+    await warnIfProjectInstall(home, home);
+    expect(p.log.warn).not.toHaveBeenCalled();
+  });
+
+  it('cleans the project and keeps the user install', async () => {
+    await install();
+    await runRemove(projectScope(project()), { yes: true, project: true });
+    expect(await read('app/CLAUDE.md')).toBe('# App\n');
+    expect((await readdir(project())).sort()).toEqual(['.claude', 'CLAUDE.md']);
+    expect(await readdir(join(project(), '.claude'))).toEqual(['settings.json']);
+    expect(await read(RULE)).toContain(COACH);
   });
 });
 
 describe('status', () => {
-  const lines = async () => {
-    const p = await import('@clack/prompts');
-    return {
-      warnings: vi.mocked(p.log.warn).mock.calls.map(([message]) => String(message)),
-      note: vi
-        .mocked(p.note)
-        .mock.calls.map(([message]) => String(message))
-        .join('\n'),
-      outro: vi
-        .mocked(p.outro)
-        .mock.calls.map(([message]) => String(message))
-        .join('\n'),
-    };
-  };
-
-  beforeEach(async () => {
-    const p = await import('@clack/prompts');
-    vi.mocked(p.log.warn).mockClear();
-    vi.mocked(p.note).mockClear();
-    vi.mocked(p.outro).mockClear();
+  it('says so when Engly is not installed', async () => {
+    await write(CODEX, USER_TEXT);
+    await runStatus(home);
+    expect(outro()).toContain('not installed');
   });
 
-  it('says so when Engly is not installed, even with an agent file', async () => {
-    await write('CLAUDE.md', USER_TEXT);
-    await runStatus(root);
-    expect((await lines()).outro).toContain('not installed');
-  });
-
-  it('shows an enabled project without warnings', async () => {
-    await write('CLAUDE.md', USER_TEXT);
+  it('shows the state without warnings', async () => {
     await install();
-    await runStatus(root);
-    const { note, warnings } = await lines();
-    expect(note).toContain('Status:   enabled');
-    expect(note).toContain('CLAUDE.md ✓ (block active)');
-    expect(warnings).toEqual([]);
+    await runStatus(home);
+    expect(note()).toContain('Status:   enabled');
+    expect(note()).toContain('~/.claude/rules/engly.md ✓ (coach on)');
+    await setEnabled(home, false);
+    await runStatus(home);
+    expect(note()).toContain('Status:   disabled');
+    expect(warnings()).toBe('');
   });
 
-  it('shows a disabled project', async () => {
-    await write('CLAUDE.md', USER_TEXT);
+  it('warns about old files, other settings and missing skills', async () => {
     await install();
-    await setEnabled(root, false);
-    await runStatus(root);
-    expect((await lines()).note).toContain('Status:   disabled');
+    await setConfig({ version: '0.0.1', style: 'detailed' });
+    await rm(join(home, '.claude/skills/engly-review'), { recursive: true });
+    await runStatus(home);
+    expect(warnings()).toContain('Your files are from Engly v0.0.1');
+    expect(warnings()).toContain('does not match your settings');
+    expect(warnings()).toContain('Missing skills in ~/.claude/skills: engly-review');
   });
 
-  it('warns when the project files are older than the CLI', async () => {
-    await write('CLAUDE.md', USER_TEXT);
+  it('warns when the config and the files disagree', async () => {
     await install();
-    await write('.engly/config.json', JSON.stringify({ ...(await config()), version: '0.0.1' }));
-    await runStatus(root);
-    expect((await lines()).warnings.join('\n')).toContain('Run "engly update"');
-  });
-
-  it('warns when the agent file is too long', async () => {
-    await write('CLAUDE.md', `${'A line of user content.\n'.repeat(250)}`);
-    await install();
-    await runStatus(root);
-    expect((await lines()).warnings.join('\n')).toMatch(/CLAUDE\.md is 25\d lines/);
-  });
-
-  it('warns when the block has no instructions or skills behind it', async () => {
-    await write('CLAUDE.md', USER_TEXT);
-    await install();
-    await rm(join(root, '.engly/engly.md'));
-    await rm(join(root, '.claude/skills/engly-review'), { recursive: true });
-    await runStatus(root);
-    const text = (await lines()).warnings.join('\n');
-    expect(text).toContain('.engly/engly.md is missing');
-    expect(text).toContain('Missing skills in .claude/skills: engly-review');
-  });
-
-  it('warns when the config and the block disagree', async () => {
-    await write('CLAUDE.md', USER_TEXT);
-    await install();
-    await write('.engly/config.json', JSON.stringify({ ...(await config()), enabled: false }));
-    await runStatus(root);
-    expect((await lines()).warnings.join('\n')).toContain('Run "engly disable" to sync them');
-  });
-
-  it('warns when there is no block', async () => {
-    await install({ apply: false });
-    await runStatus(root);
-    const { note, warnings } = await lines();
-    expect(note).toContain('off (no Engly block');
-    expect(warnings.join('\n')).toContain('Run "engly init" to add it');
+    await setConfig({ enabled: false });
+    await runStatus(home);
+    expect(warnings()).toContain('Run "engly disable"');
+    await setConfig({ enabled: true });
+    await rm(join(home, RULE));
+    await runStatus(home);
+    expect(warnings()).toContain('Run "engly enable"');
   });
 
   it('reports broken markers and an invalid config instead of failing', async () => {
-    await write('CLAUDE.md', '<!-- engly:start v1.0.0 -->\n');
+    await write(CODEX, '<!-- engly:end -->\n');
     await write('.engly/config.json', '{ not json');
-    await runStatus(root);
-    const { warnings, note } = await lines();
-    expect(warnings.join('\n')).toContain('is not valid JSON');
-    expect(warnings.join('\n')).toContain('CLAUDE.md: Expected exactly one Engly block');
-    expect(note).toContain('CLAUDE.md ✗ (broken markers)');
-  });
-
-  it('reports a missing config when the block is still there', async () => {
-    await write('CLAUDE.md', USER_TEXT);
-    await install();
-    await rm(join(root, '.engly/config.json'));
-    await runStatus(root);
-    expect((await lines()).warnings.join('\n')).toContain('.engly/config.json is missing');
-  });
-});
-
-describe('init', () => {
-  it('asks for --tools when there is no terminal', async () => {
-    await expect(runInit({ apply: true }, root)).rejects.toThrow('Pass the agents with --tools');
-    expect(await exists('.engly')).toBe(false);
-  });
-});
-
-describe('opencode', () => {
-  const block = async (file: string) => {
-    const text = await read(file);
-    return text.slice(text.indexOf('<!-- engly:start'), text.indexOf('<!-- engly:end -->'));
-  };
-
-  it('embeds the instructions in AGENTS.md and installs the skills in .agents/skills', async () => {
-    await write('AGENTS.md', USER_TEXT);
-    await install({ tools: 'opencode' });
-
-    const text = await read('AGENTS.md');
-    expect(text.startsWith(USER_TEXT)).toBe(true);
-    expect(await block('AGENTS.md')).toContain('Engly – English coach');
-    expect(text).not.toContain('@.engly/engly.md');
-    expect(await exists('.agents/skills/engly-on/SKILL.md')).toBe(true);
-    expect(await exists('.claude')).toBe(false);
-    expect(await exists('CLAUDE.md')).toBe(false);
-  });
-
-  it('imports in CLAUDE.md and embeds in AGENTS.md when both agents have their own file', async () => {
-    await write('CLAUDE.md', USER_TEXT);
-    await install({ tools: 'claude,opencode' });
-
-    expect(await block('CLAUDE.md')).toContain('@.engly/engly.md');
-    expect(await block('AGENTS.md')).toContain('Engly – English coach');
-    expect(await exists('.claude/skills/engly-on/SKILL.md')).toBe(true);
-    expect(await exists('.agents')).toBe(false);
-  });
-});
-
-describe('codex', () => {
-  const block = async (file: string) => {
-    const text = await read(file);
-    return text.slice(text.indexOf('<!-- engly:start'), text.indexOf('<!-- engly:end -->'));
-  };
-
-  it('embeds the instructions in AGENTS.md and installs the skills in .agents/skills', async () => {
-    await write('AGENTS.md', USER_TEXT);
-    await install({ tools: 'codex' });
-
-    const text = await read('AGENTS.md');
-    expect(text.startsWith(USER_TEXT)).toBe(true);
-    expect(await block('AGENTS.md')).toContain('Engly – English coach');
-    expect(text).not.toContain('@.engly/engly.md');
-    expect(await exists('.agents/skills/engly-on/SKILL.md')).toBe(true);
-    expect(await exists('.claude')).toBe(false);
-    expect(await exists('CLAUDE.md')).toBe(false);
-  });
-
-  it('shares one embedded block in AGENTS.md with Claude Code when there is no CLAUDE.md', async () => {
-    await write('AGENTS.md', USER_TEXT);
-    await install({ tools: 'claude,codex' });
-
-    expect(await exists('CLAUDE.md')).toBe(false);
-    expect(await block('AGENTS.md')).toContain('Engly – English coach');
-    expect(await exists('.claude/skills/engly-on/SKILL.md')).toBe(true);
-    expect(await exists('.agents/skills/engly-on/SKILL.md')).toBe(true);
-  });
-
-  it('imports in CLAUDE.md and embeds in AGENTS.md when both agents have their own file', async () => {
-    await write('CLAUDE.md', USER_TEXT);
-    await install({ tools: 'claude,codex' });
-
-    expect(await block('CLAUDE.md')).toContain('@.engly/engly.md');
-    expect(await block('AGENTS.md')).toContain('Engly – English coach');
-  });
-
-  it('regenerates the embedded block with the settings on update', async () => {
-    await install({ tools: 'codex' });
-    await write('.engly/config.json', JSON.stringify({ ...(await config()), style: 'detailed' }));
-
-    await runUpdate(root);
-    expect(await block('AGENTS.md')).toContain('explain every mistake');
-  });
-
-  it('empties and restores the embedded block', async () => {
-    await write('AGENTS.md', USER_TEXT);
-    await install({ tools: 'codex' });
-    const enabled = await read('AGENTS.md');
-
-    await setEnabled(root, false);
-    expect(await read('AGENTS.md')).toBe(
-      `${USER_TEXT}\n<!-- engly:start v${packageVersion()} -->\n<!-- engly:end -->\n`,
-    );
-
-    await setEnabled(root, true);
-    expect(await read('AGENTS.md')).toBe(enabled);
-  });
-
-  it('removes every block and skill folder', async () => {
-    await write('CLAUDE.md', USER_TEXT);
-    await write('AGENTS.md', USER_TEXT);
-    await install({ tools: 'claude,codex' });
-
-    await runRemove(root, { yes: true });
-    expect(await read('CLAUDE.md')).toBe(USER_TEXT);
-    expect(await read('AGENTS.md')).toBe(USER_TEXT);
-    expect(await exists('.claude')).toBe(false);
-    expect(await exists('.agents')).toBe(false);
-    expect(await exists('.engly')).toBe(false);
-  });
-
-  it('warns in status when the embedded block does not match the settings', async () => {
-    const p = await import('@clack/prompts');
-    vi.mocked(p.log.warn).mockClear();
-    await install({ tools: 'codex' });
-    await write('.engly/config.json', JSON.stringify({ ...(await config()), style: 'detailed' }));
-
-    await runStatus(root);
-    const warnings = vi.mocked(p.log.warn).mock.calls.map(([message]) => String(message));
-    expect(warnings.join('\n')).toContain('The Engly block in AGENTS.md does not match your settings');
+    await runStatus(home);
+    expect(warnings()).toContain('is not valid JSON');
+    expect(warnings()).toContain('~/.codex/AGENTS.md: Expected exactly one Engly block');
+    expect(note()).toContain('broken markers');
   });
 });

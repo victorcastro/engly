@@ -1,50 +1,34 @@
+import { homedir } from 'node:os';
 import * as p from '@clack/prompts';
-import { upsertBlock } from '../core/block.js';
 import { writeConfig } from '../core/config.js';
-import { writeText } from '../core/fs.js';
-import { installSkills, writeInstructions } from '../core/install.js';
+import { installSkills } from '../core/install.js';
+import { warnIfProjectInstall } from '../core/legacy.js';
 import { packageVersion } from '../core/paths.js';
-import { blockContent, candidateFiles, configuredTools, findBlocks, requireConfig } from '../core/project.js';
+import { applyBlocks, configuredTools, requireConfig } from '../core/project.js';
 
 export async function updateCommand(): Promise<void> {
-  await runUpdate(process.cwd());
+  await warnIfProjectInstall(process.cwd(), homedir());
+  await runUpdate(homedir());
 }
 
-export async function runUpdate(cwd: string): Promise<void> {
+export async function runUpdate(home: string): Promise<void> {
   const version = packageVersion();
   p.intro(`Engly  v${version}`);
 
-  const config = await requireConfig(cwd, version);
+  const config = await requireConfig(home, version);
   const previous = config.version;
-  const tools = configuredTools(config);
-  const blocks = await findBlocks(cwd, tools);
 
   config.version = version;
-  await writeInstructions(cwd, config);
-  await installSkills(cwd, tools);
+  const changed = await applyBlocks(home, config);
+  await installSkills(home, configuredTools(config), config);
+  await writeConfig(home, config);
+  p.log.success(['✓ Skills refreshed', ...changed.map((file) => `✓ ${file} updated`)].join('\n'));
 
-  const done = ['✓ .engly/engly.md and skills refreshed'];
-  for (const block of blocks) {
-    const { text } = upsertBlock(block.text, await blockContent(config, block.delivery), { version });
-    if (text === block.text) {
-      done.push(`✓ ${block.file} block is up to date`);
-      continue;
-    }
-    await writeText(block.path, text);
-    done.push(`✓ ${block.file} block updated`);
-  }
-  await writeConfig(cwd, config);
-  p.log.success(done.join('\n'));
-
-  if (blocks.length === 0) {
-    const files = (await candidateFiles(cwd, tools)).join(' or ');
-    p.log.warn(`No Engly block found in ${files}. Run "engly init" to add it.`);
-  }
   if (!config.enabled) {
     p.log.warn('Engly is disabled. Run "engly enable" to turn it on.');
   }
   p.log.info(
-    'This updates the files in this project. To update the engly CLI itself, run: npm install -g engly@latest',
+    'This updates the files in your user folder. To update the engly CLI itself, run: npm install -g engly@latest',
   );
 
   p.outro(previous === version ? `Already on v${version}.` : `Updated from v${previous} to v${version}.`);

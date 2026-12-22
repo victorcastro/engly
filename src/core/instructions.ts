@@ -25,6 +25,8 @@ export async function renderInstructions(config: EnglyConfig): Promise<string> {
   return template.replace(/\{\{(\w+)\}\}/g, (match, key: string) => values[key] ?? match);
 }
 
-export async function readSkill(name: SkillName): Promise<string> {
-  return readFile(join(templatesDir(), 'skills', name, 'SKILL.md'), 'utf8');
+export async function renderSkill(name: SkillName, config: EnglyConfig): Promise<string> {
+  const template = await readFile(join(templatesDir(), 'skills', name, 'SKILL.md'), 'utf8');
+  const instructions = (await renderInstructions(config)).trim();
+  return template.replace('{{instructions}}', () => instructions);
 }

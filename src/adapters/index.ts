@@ -5,10 +5,9 @@ import { cursor } from './cursor.js';
 import { opencode } from './opencode.js';
 import type { Adapter, ToolId } from './types.js';
 
-export type { Adapter, Delivery, ToolId } from './types.js';
+export type { Adapter, ToolId } from './types.js';
 export { TOOL_IDS } from './types.js';
 
-// Adding a new agent = adding its adapter here (spec §5).
 export const adapters: Record<ToolId, Adapter> = { claude, codex, opencode, cursor, copilot };
 
 export const IMPLEMENTED_TOOLS: readonly ToolId[] = ['claude', 'codex', 'opencode'];
@@ -24,10 +23,10 @@ export function skillTargets(tools: readonly ToolId[]): string[] {
   return chosen;
 }
 
-export async function detectTools(cwd: string): Promise<ToolId[]> {
+export async function detectTools(home: string): Promise<ToolId[]> {
   const found: ToolId[] = [];
   for (const adapter of Object.values(adapters)) {
-    if (await adapter.detect(cwd)) found.push(adapter.id);
+    if (await adapter.detect(home)) found.push(adapter.id);
   }
   return found;
 }

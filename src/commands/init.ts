@@ -1,29 +1,19 @@
-import { join } from 'node:path';
+import { homedir } from 'node:os';
 import * as p from '@clack/prompts';
 import { adapters, detectTools, IMPLEMENTED_TOOLS, TOOL_IDS, type ToolId } from '../adapters/index.js';
-import { type BlockPosition, hasBlock, type UpsertAction, upsertBlock } from '../core/block.js';
-import { defaultConfig, type EnglyConfig, readConfig, STYLES, type Style, writeConfig } from '../core/config.js';
-import { readTextIfExists, writeText } from '../core/fs.js';
-import { gitStatus } from '../core/git.js';
-import { installSkills, writeInstructions } from '../core/install.js';
+import { defaultConfig, readConfig, STYLES, type Style, writeConfig } from '../core/config.js';
+import { pathExists } from '../core/fs.js';
+import { installSkills } from '../core/install.js';
 import { SKILL_NAMES } from '../core/instructions.js';
-import { packageVersion } from '../core/paths.js';
-import { blockContent, candidateFiles, deliveryFor } from '../core/project.js';
-import { checkSize, type SizeReport } from '../core/size.js';
+import { warnIfProjectInstall } from '../core/legacy.js';
+import { packageVersion, userLabel, userPath } from '../core/paths.js';
+import { applyBlocks, findBlocks, inspectAgentFile, sizeReport, targetFiles } from '../core/project.js';
+import { userScope } from '../core/scope.js';
 
 export interface InitOptions {
   tools?: string;
   style?: string;
   apply: boolean;
-}
-
-interface Target {
-  file: string;
-  path: string;
-  tools: ToolId[];
-  current: string | null;
-  text: string;
-  action: UpsertAction;
 }
 
 class CancelledError extends Error {}
@@ -36,6 +26,7 @@ function guard<T>(value: T): Exclude<T, symbol> {
 export async function initCommand(options: InitOptions): Promise<void> {
   try {
     await runInit(options);
+    await warnIfProjectInstall(process.cwd(), homedir());
   } catch (error) {
     if (error instanceof CancelledError) {
       p.cancel('Cancelled. Nothing was changed.');
@@ -46,7 +37,7 @@ export async function initCommand(options: InitOptions): Promise<void> {
   }
 }
 
-export async function runInit(options: InitOptions, cwd: string = process.cwd()): Promise<void> {
+export async function runInit(options: InitOptions, home: string = homedir()): Promise<void> {
   const version = packageVersion();
   const interactive = Boolean(process.stdin.isTTY);
 
@@ -58,117 +49,67 @@ export async function runInit(options: InitOptions, cwd: string = process.cwd())
 
   p.intro(`Engly  v${version} – your English coach for AI prompts`);
 
-  const config = (await readConfig(cwd, version)) ?? defaultConfig(version);
+  const config = (await readConfig(home, version)) ?? defaultConfig(version);
   config.version = version;
-  config.enabled = true;
 
-  const tools = await chooseTools(cwd, options);
-  if (tools.length === 0) {
+  config.tools = await chooseTools(home, options);
+  if (config.tools.length === 0) {
     throw new Error(`No supported tool selected. Supported today: ${IMPLEMENTED_TOOLS.join(', ')}.`);
   }
-
   config.style = await chooseStyle(options, config.style, interactive);
+  await findBlocks(userScope(home));
 
-  const targets: Target[] = [];
-  if (options.apply) {
-    for (const [file, fileTools] of await groupByFile(cwd, tools)) {
-      if (file === 'AGENTS.md' && fileTools.includes('claude')) {
-        p.log.info('No CLAUDE.md found. Using AGENTS.md, which Claude Code reads when there is no CLAUDE.md.');
-      }
-      const target = await planTarget(cwd, file, fileTools, config, interactive);
-      if (target) targets.push(target);
-    }
-  }
+  const files = await targetFiles(home, config.tools);
+  config.enabled = options.apply && (!interactive || (await confirmFiles(files)));
+  if (config.enabled) await warnAboutFiles(home, files);
 
-  let apply = targets.length > 0;
-  if (apply && interactive) {
-    const lines = targets.map(
-      (target) =>
-        `${target.file}  (${target.tools.map((tool) => adapters[tool].name).join(', ')})  → ${describePlan(target.current, target.action)}`,
-    );
-    const choice = guard(
-      await p.select({
-        message: `Add Engly block to:\n${lines.join('\n')}`,
-        options: [
-          { value: 'yes', label: 'Yes' },
-          { value: 'skills', label: 'No, only install skills' },
-        ],
-      }),
-    );
-    apply = choice === 'yes';
-  }
+  const changed = await applyBlocks(home, config);
+  await installSkills(home, config.tools, config);
+  await writeConfig(home, config);
 
-  if (apply) {
-    for (const target of targets) await warnIfInGit(cwd, target.file, interactive);
-  }
-
-  const done: string[] = [];
-
-  await writeInstructions(cwd, config);
-
-  if (apply) {
-    for (const target of targets) {
-      await writeText(target.path, target.text);
-      done.push(`✓ ${target.file} ${target.current === null ? 'created' : 'updated'}`);
-    }
-  }
-
-  await installSkills(cwd, tools);
-  done.push(`✓ Skills installed: ${SKILL_NAMES.join(', ')}`);
-
-  config.tools = tools;
-  await writeConfig(cwd, config);
-
-  p.log.success(done.join('\n'));
+  p.log.success([...changed.map((file) => `✓ ${file}`), `✓ Skills installed: ${SKILL_NAMES.join(', ')}`].join('\n'));
   p.outro(
-    apply
-      ? 'Done! Your next prompt will be coached.'
-      : `Skills installed. Run "engly init" again to add the Engly block to ${(await candidateFiles(cwd, tools)).join(' or ')}.`,
+    config.enabled
+      ? 'Done! Your next agent session will be coached, in every project.'
+      : 'Skills installed, coach off. Use the engly-on skill in your agent, or run "engly enable".',
   );
 }
 
-async function groupByFile(cwd: string, tools: readonly ToolId[]): Promise<Map<string, ToolId[]>> {
-  const groups = new Map<string, ToolId[]>();
-  for (const tool of tools) {
-    const file = await adapters[tool].instructionFile(cwd);
-    groups.set(file, [...(groups.get(file) ?? []), tool]);
-  }
-  return groups;
+async function confirmFiles(files: readonly string[]): Promise<boolean> {
+  const choice = guard(
+    await p.select({
+      message: `Turn the coach on? Engly writes only in your user folder, never in your projects:\n${files.map(userLabel).join('\n')}`,
+      options: [
+        { value: 'yes', label: 'Yes' },
+        { value: 'skills', label: 'No, only install the skills' },
+      ],
+    }),
+  );
+  return choice === 'yes';
 }
 
-async function planTarget(
-  cwd: string,
-  file: string,
-  tools: ToolId[],
-  config: EnglyConfig,
-  interactive: boolean,
-): Promise<Target | null> {
-  const path = join(cwd, file);
-  const current = await readTextIfExists(path);
-  // Checked before any prompt or write, so broken markers fail early.
-  const blockExists = current !== null && hasBlock(current);
+async function warnAboutFiles(home: string, files: readonly string[]): Promise<void> {
+  const scope = userScope(home);
+  for (const name of files) {
+    const file = await inspectAgentFile(scope, name);
+    const size = file.state === 'no-block' ? sizeReport(file) : null;
+    if (size) p.log.warn(`${file.label} is ${size.label}\n⚠ ${size.warning}\nThe Engly block goes near the top.`);
 
-  let position: BlockPosition = 'end';
-  if (current !== null && !blockExists) {
-    const placement = await choosePlacement(file, sizeReport(current, tools), interactive);
-    if (placement === 'skip') return null;
-    position = placement;
+    const fallback = '.claude/CLAUDE.md';
+    if (
+      adapters.opencode.instructionFiles.includes(name) &&
+      file.state === 'missing' &&
+      (await pathExists(userPath(home, fallback)))
+    ) {
+      p.log.warn(
+        `OpenCode reads ${userLabel(fallback)} only while ${file.label} does not exist, and Engly creates it.\n` +
+          `Copy into ${file.label} anything OpenCode still needs from there.`,
+      );
+    }
   }
-
-  const content = await blockContent(config, deliveryFor(file, tools));
-  const planned = upsertBlock(current ?? '', content, { version: config.version, position });
-  return { file, path, tools, current, text: planned.text, action: planned.action };
 }
 
-function sizeReport(text: string, tools: readonly ToolId[]): SizeReport | null {
-  for (const tool of tools) {
-    const report = checkSize(text, adapters[tool].sizeLimit);
-    if (report) return report;
-  }
-  return null;
-}
-
-async function chooseTools(cwd: string, options: InitOptions): Promise<ToolId[]> {
+async function chooseTools(home: string, options: InitOptions): Promise<ToolId[]> {
   if (options.tools) {
     const requested = options.tools
       .split(',')
@@ -181,7 +122,7 @@ async function chooseTools(cwd: string, options: InitOptions): Promise<ToolId[]>
     return keepImplemented(requested as ToolId[]);
   }
 
-  const detected = await detectTools(cwd);
+  const detected = await detectTools(home);
 
   return guard(
     await p.multiselect<ToolId>({
@@ -224,60 +165,4 @@ async function chooseStyle(options: InitOptions, current: Style, interactive: bo
       ],
     }),
   );
-}
-
-function describePlan(current: string | null, action: UpsertAction): string {
-  if (current === null) return 'new file';
-  if (action === 'updated') return 'exists, block updated';
-  return action === 'prepended' ? 'exists, block added near the top' : 'exists, block appended';
-}
-
-async function choosePlacement(
-  file: string,
-  size: SizeReport | null,
-  interactive: boolean,
-): Promise<BlockPosition | 'skip'> {
-  if (!size) return 'end';
-
-  const message = `${file} is ${size.label}\n⚠ ${size.warning}`;
-  if (!interactive) {
-    p.log.warn(`${message}\nThe Engly block goes near the top.`);
-    return 'top';
-  }
-
-  p.log.warn(message);
-  return guard(
-    await p.select<BlockPosition | 'skip'>({
-      message: 'Where should the block go?',
-      options: [
-        { value: 'top', label: 'Near the top – recommended' },
-        { value: 'end', label: 'At the end' },
-        { value: 'skip', label: `Skip ${file}` },
-      ],
-    }),
-  );
-}
-
-async function warnIfInGit(cwd: string, file: string, interactive: boolean): Promise<void> {
-  const status = gitStatus(cwd, file);
-  if (status !== 'tracked' && status !== 'untracked') return;
-
-  const title = status === 'tracked' ? `${file} is tracked by git.` : `${file} is not ignored by git.`;
-  const warning = '⚠ Your teammates will also be coached if you commit it.';
-
-  if (!interactive) {
-    p.log.warn(`${title}\n${warning}`);
-    return;
-  }
-
-  const choice = guard(
-    await p.select({
-      message: `${title}\n${warning}`,
-      options: [
-        { value: 'continue', label: 'Continue anyway' },
-        { value: 'cancel', label: 'Cancel' },
-      ],
-    }),
-  );
-  if (choice === 'cancel') throw new CancelledError();
 }

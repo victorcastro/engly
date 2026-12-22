@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { execFile, execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -85,7 +85,15 @@ async function main() {
 
   const project = mkdtempSync(join(tmpdir(), 'engly-evals-'));
   try {
-    execFileSync('node', [CLI, 'init', '--tools', 'claude'], { cwd: project, stdio: 'ignore' });
+    const home = join(project, 'home');
+    mkdirSync(home);
+    execFileSync('node', [CLI, 'init', '--tools', 'claude'], {
+      cwd: project,
+      stdio: 'ignore',
+      env: { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: '' },
+    });
+    cpSync(join(home, '.claude'), join(project, '.claude'), { recursive: true });
+    rmSync(home, { recursive: true });
 
     const jobs = cases.flatMap((/** @type {{ id: string }} */ item) => Array.from({ length: runs }, () => item.id));
     /** @type {Map<string, { name: string, pass: boolean }[][]>} */

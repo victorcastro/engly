@@ -1,54 +1,55 @@
-import { join } from 'node:path';
+import { homedir } from 'node:os';
 import * as p from '@clack/prompts';
-import { adapters, type ToolId } from '../adapters/index.js';
+import { adapters } from '../adapters/index.js';
 import { ConfigError, type EnglyConfig, readConfig } from '../core/config.js';
-import { pathExists } from '../core/fs.js';
-import { hasInstalledSkills, skillStatus } from '../core/install.js';
+import { findSkills, type SkillFolderStatus, skillStatus } from '../core/install.js';
 import { renderInstructions } from '../core/instructions.js';
-import { CONFIG_FILE, INSTRUCTIONS_FILE, packageVersion } from '../core/paths.js';
-import { type AgentFile, candidateFiles, configuredTools, inspectAgentFiles, isOutdated } from '../core/project.js';
-import { checkSize } from '../core/size.js';
+import { warnIfProjectInstall } from '../core/legacy.js';
+import { CONFIG_FILE, packageVersion } from '../core/paths.js';
+import {
+  type AgentFile,
+  configuredTools,
+  inspectAgentFiles,
+  isOutdated,
+  sizeReport,
+  targetFiles,
+} from '../core/project.js';
+import { userScope } from '../core/scope.js';
 
 export async function statusCommand(): Promise<void> {
-  await runStatus(process.cwd());
+  await warnIfProjectInstall(process.cwd(), homedir());
+  await runStatus(homedir());
 }
 
-export async function runStatus(cwd: string): Promise<void> {
+export async function runStatus(home: string): Promise<void> {
   const version = packageVersion();
   p.intro(`Engly  v${version}`);
 
   let config: EnglyConfig | null = null;
   let configError: string | null = null;
   try {
-    config = await readConfig(cwd, version);
+    config = await readConfig(home, version);
   } catch (error) {
     if (!(error instanceof ConfigError)) throw error;
     configError = error.message;
   }
 
+  const scope = userScope(home);
   const tools = configuredTools(config);
-  const files = await inspectAgentFiles(cwd, tools);
-  const withBlock = files.filter((file) => file.state === 'active' || file.state === 'inactive');
-  const broken = files.filter((file) => file.state === 'broken');
-  const hasInstructions = await pathExists(join(cwd, INSTRUCTIONS_FILE));
-  const skills = config ? await skillStatus(cwd, tools) : [];
+  const files = await inspectAgentFiles(scope);
+  const targets = await targetFiles(home, tools);
+  const withBlock = files.filter((file) => ['active', 'inactive', 'broken'].includes(file.state));
+  const skills = config ? await skillStatus(home, tools) : [];
 
   const installed =
-    config !== null ||
-    configError !== null ||
-    withBlock.length > 0 ||
-    broken.length > 0 ||
-    hasInstructions ||
-    (await hasInstalledSkills(cwd));
+    config !== null || configError !== null || withBlock.length > 0 || (await findSkills(scope)).length > 0;
   if (!installed) {
-    p.outro('Engly is not installed in this project. Run "engly init".');
+    p.outro('Engly is not installed. Run "engly init".');
     return;
   }
 
-  const active = withBlock.some((file) => file.state === 'active');
-  const status = withBlock.length === 0 ? 'off (no Engly block in the agent files)' : active ? 'enabled' : 'disabled';
-
-  const rows: [string, string][] = [['Status', status]];
+  const active = files.some((file) => file.state === 'active');
+  const rows: [string, string][] = [['Status', active ? 'enabled' : 'disabled']];
   if (config) {
     rows.push(
       ['Version', config.version],
@@ -58,7 +59,8 @@ export async function runStatus(cwd: string): Promise<void> {
       ['Tools', tools.map((tool) => adapters[tool].name).join(', ')],
     );
   }
-  rows.push(['Files', fileLines(files, hasInstructions)]);
+  const shown = files.filter((file) => withBlock.includes(file) || targets.includes(file.file));
+  rows.push(['Files', shown.map(fileLine).join('\n')]);
   if (skills.length > 0) {
     rows.push([
       'Skills',
@@ -67,62 +69,50 @@ export async function runStatus(cwd: string): Promise<void> {
   }
   p.note(formatRows(rows), 'Engly status');
 
-  const warnings = await collectWarnings({ cwd, version, config, configError, tools, withBlock, broken, skills });
+  const warnings = await collectWarnings({ version, config, configError, files, targets, skills });
   for (const warning of warnings) p.log.warn(warning);
 
   p.outro(warnings.length === 0 ? 'All good.' : `${warnings.length} warning${warnings.length === 1 ? '' : 's'}.`);
 }
 
 interface WarningInput {
-  cwd: string;
   version: string;
   config: EnglyConfig | null;
   configError: string | null;
-  tools: ToolId[];
-  withBlock: AgentFile[];
-  broken: AgentFile[];
-  skills: Awaited<ReturnType<typeof skillStatus>>;
+  files: AgentFile[];
+  targets: string[];
+  skills: SkillFolderStatus[];
 }
 
 async function collectWarnings(input: WarningInput): Promise<string[]> {
-  const { cwd, version, config, configError, tools, withBlock, broken, skills } = input;
+  const { version, config, configError, files, targets, skills } = input;
   const warnings: string[] = [];
 
   if (configError) {
-    warnings.push(`${configError} Fix it by hand, or run "engly init" to write a new one.`);
+    warnings.push(`${configError} Fix it by hand, or delete it and run "engly init".`);
   } else if (!config) {
-    warnings.push(`${CONFIG_FILE} is missing. Run "engly init" to write it again.`);
+    warnings.push(`~/${CONFIG_FILE} is missing. Run "engly init" to write it again.`);
   } else if (config.version !== version) {
-    warnings.push(`This project uses Engly v${config.version} and the CLI is v${version}. Run "engly update".`);
+    warnings.push(`Your files are from Engly v${config.version} and the CLI is v${version}. Run "engly update".`);
   }
 
-  for (const file of broken) warnings.push(`${file.file}: ${file.error}`);
-
-  if (withBlock.length === 0 && broken.length === 0) {
-    const names = (await candidateFiles(cwd, tools)).join(' or ');
-    warnings.push(`No Engly block found in ${names}, so nothing is coached. Run "engly init" to add it.`);
-  }
-
-  const active = withBlock.some((file) => file.state === 'active');
-  if (config && withBlock.length > 0 && config.enabled !== active) {
-    warnings.push(
-      `${CONFIG_FILE} says Engly is ${config.enabled ? 'enabled' : 'disabled'}, but the block is ${active ? 'active' : 'empty'}. ` +
-        `Run "engly ${config.enabled ? 'enable' : 'disable'}" to sync them.`,
-    );
-  }
-
-  const imports = withBlock.some((file) => file.state === 'active' && file.delivery === 'import');
-  if (imports && !(await pathExists(join(cwd, INSTRUCTIONS_FILE)))) {
-    warnings.push(`${INSTRUCTIONS_FILE} is missing, but the block imports it. Run "engly update".`);
-  }
-
-  if (config) {
-    const instructions = await renderInstructions(config);
-    for (const file of withBlock) {
-      if (file.delivery === 'embedded' && isOutdated(file, instructions)) {
-        warnings.push(`The Engly block in ${file.file} does not match your settings. Run "engly update".`);
-      }
+  const instructions = config ? await renderInstructions(config) : null;
+  for (const file of files) {
+    if (file.state === 'broken') {
+      warnings.push(`${file.label}: ${file.error}`);
+      continue;
     }
+    if (config?.enabled && file.state !== 'active' && targets.includes(file.file)) {
+      warnings.push(`Engly is enabled, but ${file.label} has no active block. Run "engly enable".`);
+    }
+    if (config && !config.enabled && file.state === 'active') {
+      warnings.push(`Engly is disabled, but the block in ${file.label} is active. Run "engly disable".`);
+    }
+    if (config?.enabled && instructions !== null && isOutdated(file, instructions)) {
+      warnings.push(`The Engly block in ${file.label} does not match your settings. Run "engly update".`);
+    }
+    const size = file.state === 'active' ? sizeReport(file) : null;
+    if (size) warnings.push(`${file.label} is ${size.label}. ${size.warning.replace(/\n/g, ' ')}`);
   }
 
   for (const folder of skills) {
@@ -131,39 +121,18 @@ async function collectWarnings(input: WarningInput): Promise<string[]> {
     }
   }
 
-  for (const file of withBlock) {
-    const size = sizeWarning(file, tools);
-    if (size) warnings.push(size);
-  }
-
   return warnings;
 }
 
-function sizeWarning(file: AgentFile, tools: readonly ToolId[]): string | null {
-  for (const tool of tools) {
-    const adapter = adapters[tool];
-    if (!adapter.instructionFiles?.includes(file.file)) continue;
-    const report = checkSize(file.text, adapter.sizeLimit);
-    if (report) return `${file.file} is ${report.label}. ${report.warning.replace(/\n/g, ' ')}`;
+function fileLine(file: AgentFile): string {
+  switch (file.state) {
+    case 'active':
+      return `${file.label} ✓ (coach on)`;
+    case 'broken':
+      return `${file.label} ✗ (broken markers)`;
+    default:
+      return `${file.label} – (coach off)`;
   }
-  return null;
-}
-
-function fileLines(files: AgentFile[], hasInstructions: boolean): string {
-  const lines = files.map((file) => {
-    switch (file.state) {
-      case 'active':
-        return `${file.file} ✓ (block active)`;
-      case 'inactive':
-        return `${file.file} ✓ (block empty, coach off)`;
-      case 'broken':
-        return `${file.file} ✗ (broken markers)`;
-      default:
-        return `${file.file} – (no Engly block)`;
-    }
-  });
-  lines.push(`${INSTRUCTIONS_FILE} ${hasInstructions ? '✓' : '✗'}`);
-  return lines.join('\n');
 }
 
 function formatRows(rows: [string, string][]): string {

@@ -5,6 +5,21 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.0] - 2026-12-22
+
+### Changed
+
+- **Breaking:** Engly is installed in the user folder and never writes in a project. Before, `engly init` changed `CLAUDE.md` or `AGENTS.md` and added `.engly/` and skills to the repository, so commits could point to a tool teammates did not have. The instructions now go in `~/.claude/rules/engly.md` (Claude Code), `~/.codex/AGENTS.md` (Codex) and `~/.config/opencode/AGENTS.md` (OpenCode), and one `engly init` covers every project.
+- **Breaking:** settings live in `~/.engly/config.json`. Project settings are not carried over.
+- **Breaking:** `engly enable` and `engly disable` apply to every project.
+- The `engly-on` and `engly-off` skills turn the coach on and off right away and also for new sessions. Before, they only affected the current session.
+- `engly init --no-apply` installs the skills and leaves the coach off until `engly-on` or `engly enable`.
+
+### Added
+
+- `engly remove --project` removes the files that Engly 1.x added to a project. `init`, `update` and `status` warn when the current project still has them.
+- `CLAUDE_CONFIG_DIR`, `CODEX_HOME` and `XDG_CONFIG_HOME` are respected.
+
 ## [1.10.0] - 2026-12-22
 
 ### Added

@@ -18,7 +18,7 @@ The user is practicing English while coding. Coach every message the user writes
 6. The "Better:" line is always the English version of the prompt, never the user's native language, even if only one word triggered the coaching.
 7. Never ask for confirmation and never block the task.
 8. Then do the task as if the user had sent the improved prompt.
-9. If the user says "engly off", stop coaching until they say "engly on" or a new session starts.
+9. If the user says "engly off", stop coaching until they say "engly on".
 
 ## Format
 

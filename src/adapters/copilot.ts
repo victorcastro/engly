@@ -4,8 +4,8 @@ import type { Adapter } from './types.js';
 export const copilot: Adapter = {
   id: 'copilot',
   name: 'GitHub Copilot',
-  delivery: 'embedded',
-  detect: (cwd) => anyExists(cwd, ['.github/copilot-instructions.md', '.github/instructions']),
-  instructionFile: () => '.github/copilot-instructions.md',
-  skillDirs: ['.agents/skills', '.claude/skills', '.github/skills'],
+  detect: (home) => anyExists(home, ['.copilot']),
+  instructionFile: () => '.copilot/copilot-instructions.md',
+  instructionFiles: ['.copilot/copilot-instructions.md'],
+  skillDirs: ['.agents/skills', '.claude/skills'],
 };

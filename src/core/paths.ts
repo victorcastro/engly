@@ -46,4 +46,24 @@ export function packageVersion(): string {
 
 export const ENGLY_DIR = '.engly';
 export const CONFIG_FILE = `${ENGLY_DIR}/config.json`;
-export const INSTRUCTIONS_FILE = `${ENGLY_DIR}/engly.md`;
+
+const HOME_OVERRIDES: Readonly<Record<string, string>> = {
+  '.claude': 'CLAUDE_CONFIG_DIR',
+  '.codex': 'CODEX_HOME',
+  '.config': 'XDG_CONFIG_HOME',
+};
+
+function overriddenPath(file: string): string | null {
+  const [folder = '', ...rest] = file.split('/');
+  const variable = HOME_OVERRIDES[folder];
+  const value = variable ? process.env[variable] : undefined;
+  return value ? join(value, ...rest) : null;
+}
+
+export function userPath(home: string, file: string): string {
+  return overriddenPath(file) ?? join(home, file);
+}
+
+export function userLabel(file: string): string {
+  return overriddenPath(file) ?? `~/${file}`;
+}

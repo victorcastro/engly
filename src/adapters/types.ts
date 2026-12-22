@@ -1,8 +1,6 @@
 export const TOOL_IDS = ['claude', 'codex', 'opencode', 'cursor', 'copilot'] as const;
 export type ToolId = (typeof TOOL_IDS)[number];
 
-export type Delivery = 'import' | 'embedded' | 'own-file';
-
 export interface SizeLimit {
   maxBytes?: number;
   maxLines?: number;
@@ -12,11 +10,9 @@ export interface SizeLimit {
 export interface Adapter {
   id: ToolId;
   name: string;
-  delivery: Delivery;
-  detect(cwd: string): Promise<boolean>;
-  instructionFile(cwd: string): string | Promise<string>;
-  instructionFiles?: readonly string[];
-  // Order matters: the first folder is the one Engly installs to (see skillTargets).
+  detect(home: string): Promise<boolean>;
+  instructionFile(home: string): string | Promise<string>;
+  instructionFiles: readonly string[];
   skillDirs: readonly string[];
   sizeLimit?: SizeLimit;
 }

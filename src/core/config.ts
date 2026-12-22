@@ -38,14 +38,14 @@ export class ConfigError extends Error {
   }
 }
 
-export function configPath(cwd: string): string {
-  return join(cwd, CONFIG_FILE);
+export function configPath(home: string): string {
+  return join(home, CONFIG_FILE);
 }
 
-export async function readConfig(cwd: string, version: string): Promise<EnglyConfig | null> {
+export async function readConfig(home: string, version: string): Promise<EnglyConfig | null> {
   let raw: string;
   try {
-    raw = await readFile(configPath(cwd), 'utf8');
+    raw = await readFile(configPath(home), 'utf8');
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
     throw error;
@@ -64,8 +64,8 @@ export async function readConfig(cwd: string, version: string): Promise<EnglyCon
   return validateConfig({ ...defaultConfig(version), ...(parsed as Partial<EnglyConfig>) });
 }
 
-export async function writeConfig(cwd: string, config: EnglyConfig): Promise<void> {
-  const path = configPath(cwd);
+export async function writeConfig(home: string, config: EnglyConfig): Promise<void> {
+  const path = configPath(home);
   await mkdir(dirname(path), { recursive: true });
   await writeFile(path, `${JSON.stringify(validateConfig(config), null, 2)}\n`, 'utf8');
 }
