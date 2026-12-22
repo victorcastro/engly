@@ -9,6 +9,9 @@ One command. Every agent. Always on.
 [Website](https://victorcastro.github.io/engly) · [npm](https://www.npmjs.com/package/engly)
 
 [![Release](https://github.com/victorcastro/engly/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/victorcastro/engly/actions/workflows/release.yml)
+[![CodeQL](https://github.com/victorcastro/engly/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/victorcastro/engly/actions/workflows/codeql.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/victorcastro/engly/badge)](https://scorecard.dev/viewer/?uri=github.com/victorcastro/engly)
+[![Socket](https://badge.socket.dev/npm/package/engly)](https://socket.dev/npm/package/engly)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D24-339933?logo=node.js&logoColor=white)](https://nodejs.org)
 
@@ -154,6 +157,19 @@ npm run evals -- --runs 3
 | `--concurrency <n>` | Prompts sent at the same time (default 4) |
 
 The runner needs the `claude` CLI logged in, and it spends tokens. The checks themselves are unit tested in `test/evals-checks.test.ts` and run on every PR.
+
+## Security
+
+Engly changes the configuration of your coding agents, so here is what it does on your machine:
+
+- **Files.** It writes its settings in `~/.engly/` and the instructions and skills listed in [Your projects stay clean](#your-projects-stay-clean). The only command that changes a project is `engly remove --project`, which cleans up what Engly 1.x added.
+- **Network.** Engly's own code makes no network requests and has no telemetry. Through [update-notifier](https://github.com/sindresorhus/update-notifier), it asks the npm registry for a newer version in the background, at most once a day, and stores the result in `~/.config/configstore/`. Set `NO_UPDATE_NOTIFIER=1` to turn this off.
+- **Your prompts.** Engly never reads or sends them. The coaching is done by the agent you already use.
+- **Install.** The package has no install scripts of its own.
+
+Releases are published from GitHub Actions with [npm provenance](https://docs.npmjs.com/generating-provenance-statements), which links each version to the commit and workflow that built it. To verify the signatures and attestations of what you installed in a project, run `npm audit signatures`.
+
+To report a vulnerability, see the [security policy](SECURITY.md).
 
 ## Contributing
 
