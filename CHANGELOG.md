@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- CI workflow restructured: `pr-checks.yml` is now `pull-request.yml` ("Pull Request · CI"), with separate jobs for version policy, static analysis, security audit (`npm audit` on the runtime dependencies), unit tests, package build, smoke tests and site build. Tests and builds only start once the version and changelog check, the static analysis and the security audit pass. The smoke tests live in `scripts/smoke-test.sh` and run every scenario on Node 24 and on the minimum version (24.0.0).
+- CI workflow restructured: `pr-checks.yml` is now `pull-request.yml` ("Pull Request · CI"), with separate jobs for version policy, static analysis, security audit (`npm audit` on the runtime dependencies), unit tests, package build, smoke tests and site build. Tests and builds only start once the version and changelog check, the static analysis and the security audit pass. The smoke tests live in `scripts/smoke-test.sh` and run every scenario on the minimum Node version (24.0.0), the latest 24.x and the latest 26.x.
 - Release workflow renamed to "Main · Release & Deploy" and split into verify, npm publish, GitHub release and site deploy jobs, each with only the permissions it needs.
 
 ### Fixed
