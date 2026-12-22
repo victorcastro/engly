@@ -1,0 +1,33 @@
+name: Setup project
+description: Install Node.js and the locked npm dependencies of a project
+
+inputs:
+  node-version:
+    description: Node.js version
+    default: '24'
+  working-directory:
+    description: Directory that contains package-lock.json
+    default: '.'
+  registry-url:
+    description: npm registry used to publish
+    default: ''
+  install-args:
+    description: Extra arguments for npm ci
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Setup Node.js
+      uses: actions/setup-node@v7
+      with:
+        node-version: ${{ inputs.node-version }}
+        registry-url: ${{ inputs.registry-url }}
+        cache: npm
+        cache-dependency-path: ${{ inputs.working-directory }}/package-lock.json
+    - name: Install dependencies
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        INSTALL_ARGS: ${{ inputs.install-args }}
+      run: npm ci $INSTALL_ARGS

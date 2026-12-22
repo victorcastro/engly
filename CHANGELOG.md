@@ -11,6 +11,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - GitHub stars and total npm downloads in the landing page hero, linked to the repository and the npm package. The numbers are read from the public GitHub and npm APIs when the page loads, and each one stays hidden if its API is unavailable.
 
+### Changed
+
+- CI workflow restructured: `pr-checks.yml` is now `pull-request.yml` ("Pull Request · CI"), with separate jobs for version policy, static analysis, unit tests, package build, smoke tests and site build. The smoke tests live in `scripts/smoke-test.sh` and run every scenario on Node 24 and on the minimum version (24.0.0).
+- Release workflow renamed to "Main · Release & Deploy" and split into verify, npm publish, GitHub release and site deploy jobs, each with only the permissions it needs.
+
+### Fixed
+
+- Smoke test checks for content that must not be present now fail the job. Before, the shell ignored them.
+
 ## [1.9.0] - 2026-10-26
 
 ### Added

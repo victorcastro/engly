@@ -1,0 +1,143 @@
+name: Pull Request · CI
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pull-request-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  version-policy:
+    name: Version Policy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Fetch base branch
+        run: git fetch --no-tags --depth=1 origin "${BASE_REF}"
+        env:
+          BASE_REF: ${{ github.base_ref }}
+      - name: Validate SemVer bump and changelog entry
+        run: npm run check-version
+        env:
+          BASE_REF: ${{ github.base_ref }}
+
+  static-analysis:
+    name: Static Analysis
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Setup project
+        uses: ./.github/actions/setup-project
+      - name: Lint (Biome)
+        run: npm run lint
+      - name: Type check (tsc)
+        run: npm run typecheck
+
+  unit-tests:
+    name: Unit Tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Setup project
+        uses: ./.github/actions/setup-project
+      - name: Run tests with coverage (Vitest)
+        run: npm run coverage
+
+  build-package:
+    name: Build Package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Setup project
+        uses: ./.github/actions/setup-project
+      - name: Compile CLI (tsup)
+        run: npm run build
+      - name: Validate package contents
+        run: npm pack --dry-run
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: cli-dist
+          path: dist
+          if-no-files-found: error
+          retention-days: 1
+
+  smoke-tests:
+    name: Smoke Tests (Node ${{ matrix.node-version }})
+    needs: build-package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: ['24', '24.0.0']
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Setup project (runtime dependencies)
+        uses: ./.github/actions/setup-project
+        with:
+          node-version: ${{ matrix.node-version }}
+          install-args: --omit=dev
+      - name: Download build artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: cli-dist
+          path: dist
+      - name: Claude Code integration
+        run: scripts/smoke-test.sh claude
+      - name: Codex integration
+        run: scripts/smoke-test.sh codex
+      - name: OpenCode integration
+        run: scripts/smoke-test.sh opencode
+      - name: Install, disable, update and remove lifecycle
+        run: scripts/smoke-test.sh lifecycle
+
+  build-site:
+    name: Build Site
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Setup project
+        uses: ./.github/actions/setup-project
+        with:
+          working-directory: site
+      - name: Build static site (Astro)
+        working-directory: site
+        run: npm run build
+
+  required-checks:
+    name: Required checks
+    if: always()
+    needs: [version-policy, static-analysis, unit-tests, build-package, smoke-tests, build-site]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Evaluate job results
+        env:
+          FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}
+        run: |
+          if [ "$FAILED" = "true" ]; then
+            echo "::error::At least one required job did not succeed."
+            exit 1
+          fi
+          echo "All required checks passed"
