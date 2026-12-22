@@ -20,7 +20,7 @@ export const facts = [
   { label: `v${pkg.version}` },
   { accent: '0', label: 'API keys' },
   { accent: '0', label: 'CLI telemetry' },
-  { label: 'Levels A2–C1' },
+  { label: 'C1 English' },
   { label: 'Any native language' },
 ];
 
@@ -33,7 +33,6 @@ export const terminalLines: { kind: TerminalKind; text: string }[] = [
   { kind: 'cmd', text: initCommand },
   { kind: 'brand', text: `✨ Engly ${pkg.version}` },
   { kind: 'q', text: '? Agents to set up › Claude Code, Codex' },
-  { kind: 'q', text: '? Coaching style › light' },
   { kind: 'ok', text: '✓ ~/.claude/rules/engly.md' },
   { kind: 'ok', text: '✓ ~/.codex/AGENTS.md' },
   { kind: 'ok', text: '✓ Skills installed: engly-on, engly-off, engly-review' },
@@ -63,8 +62,8 @@ export const features: { title: string; body: string }[] = [
     body: 'The agent you already use does the coaching. Engly only writes files.',
   },
   {
-    title: 'Any level, any language',
-    body: 'A2–C1. <code>auto</code> infers your level and native language, and catches typical mistakes from it: false friends, calques, word order.',
+    title: 'C1 English, from any language',
+    body: 'Every suggestion is written in natural, precise C1 English. Engly infers your native language and catches its typical mistakes: false friends, calques, word order.',
   },
   {
     title: 'Translate to English',

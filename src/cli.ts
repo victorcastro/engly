@@ -23,8 +23,6 @@ program
   .command('init')
   .description('Install Engly for your user, in every project')
   .option('--tools <tools>', 'comma-separated agents: claude,codex,opencode,cursor,copilot')
-  .option('--style <style>', 'feedback style: light or detailed')
-  .option('--no-apply', 'only install the skills and leave the coach off')
   .action(initCommand);
 
 program.command('update').description('Update the skills and the coach instructions').action(updateCommand);
@@ -35,8 +33,8 @@ program
   .action(disableCommand);
 program
   .command('config')
-  .description('Change an option, e.g. "engly config level B2"')
-  .argument('<option>', 'language, level or style')
+  .description('Change an option, e.g. "engly config language es"')
+  .argument('<option>', 'language')
   .argument('<value>', 'new value')
   .action(configCommand);
 program.command('status').description('Show where Engly is installed and whether it is active').action(statusCommand);

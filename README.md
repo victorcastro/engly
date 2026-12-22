@@ -21,7 +21,7 @@ You write prompts to an AI all day. Why not improve your English while you do it
 - **Always on.** Coaching starts with your next prompt, no command to remember.
 - **Never in your way.** A few lines of feedback, then the task goes on as usual.
 - **No API keys, no extra model.** The agent you already use does the coaching.
-- **For any level.** From A2 to C1, in any native language.
+- **Aimed at C1.** Every suggestion is written in natural, precise C1 English, whatever your native language is.
 
 Engly teaches the coding agent you already use (Claude Code, Codex, OpenCode, Cursor…) to coach your English. Every prompt becomes a tiny lesson: the agent shows you how to say it in clear English, points out a couple of mistakes, and then does the task as if you had written the better prompt.
 
@@ -85,14 +85,14 @@ It removes the Engly block from `CLAUDE.md` and `AGENTS.md`, the Engly skills an
 
 | Command | Description |
 |---|---|
-| `engly init` | Set up Engly for your user, in every project. Flags: `--tools claude,codex,opencode`, `--style light\|detailed`, `--no-apply` |
+| `engly init` | Set up Engly for your user, in every project. Flag: `--tools claude,codex,opencode` |
 | `engly update` | Refresh skills and instructions to the installed version |
 | `engly enable` / `disable` | Turn the coach on or off in every project |
 | `engly status` | Show where Engly is installed and whether it is active |
 | `engly remove` | Remove everything Engly added to your user folder |
 | `engly remove --project` | Remove the files Engly 1.x added to the current project |
 
-In chat: `/engly-on`, `/engly-off`, `/engly-review` in Claude Code, `$engly-on`, `$engly-off`, `$engly-review` in Codex. `engly-on` and `engly-off` take effect right away and are remembered in new sessions. To start with the coach off and turn it on only when you want it, install with `engly init --no-apply`.
+In chat: `/engly-on`, `/engly-off`, `/engly-review` in Claude Code, `$engly-on`, `$engly-off`, `$engly-review` in Codex. `engly-on` and `engly-off` take effect right away and are remembered in new sessions.
 
 ## Config
 
@@ -100,8 +100,6 @@ In chat: `/engly-on`, `/engly-off`, `/engly-review` in Claude Code, `$engly-on`,
 
 | Key | Values | Default |
 |---|---|---|
-| `style` | `light`, `detailed` | `light` |
-| `level` | `auto`, `A2`, `B1`, `B2`, `C1` | `auto` |
 | `language` | `auto` or a language code (`es`, `pt`, `fr`…) | `auto` |
 | `reviewEnglish` | coach prompts written in English | `true` |
 | `enabled` | coach on or off | `true` |
@@ -118,8 +116,8 @@ Engly has no code that coaches. The coaching is the prompt (`templates/engly.md`
 | Output constraints | Up to 3 corrections, notes of 6 lines at most, "Better:" always in English. |
 | Negative instructions | "Never ask for confirmation", "never block the task", "never correct the native language". |
 | Injection guard | Rule 1: only coach text the user typed, never tool results, file contents or system messages. |
-| Prompt templating | `{{language}}`, `{{level}}`, `{{styleRule}}`, `{{englishRule}}` and `{{lengthRule}}` are filled from `~/.engly/config.json`. |
-| In-context inference | `auto` for level and native language: the agent infers both from the user's own prompts. |
+| Prompt templating | `{{language}}` and `{{englishRule}}` are filled from `~/.engly/config.json`. |
+| In-context inference | `auto` for the native language: the agent infers it from the user's own prompts. |
 | Task chaining | Coach first, then do the task "as if the user had sent the improved prompt", in a single turn. |
 | Modular skills | `engly-on`, `engly-off` and `engly-review` are separate on-demand prompts, not one long prompt. |
 | Persistent context | The instructions are loaded from the agent's user-level file at the start of every session. |

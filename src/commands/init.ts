@@ -1,7 +1,7 @@
 import { homedir } from 'node:os';
 import * as p from '@clack/prompts';
 import { adapters, detectTools, IMPLEMENTED_TOOLS, TOOL_IDS, type ToolId } from '../adapters/index.js';
-import { defaultConfig, readConfig, STYLES, type Style, writeConfig } from '../core/config.js';
+import { defaultConfig, readConfig, writeConfig } from '../core/config.js';
 import { pathExists } from '../core/fs.js';
 import { installSkills } from '../core/install.js';
 import { SKILL_NAMES } from '../core/instructions.js';
@@ -12,8 +12,6 @@ import { userScope } from '../core/scope.js';
 
 export interface InitOptions {
   tools?: string;
-  style?: string;
-  apply: boolean;
 }
 
 class CancelledError extends Error {}
@@ -51,41 +49,22 @@ export async function runInit(options: InitOptions, home: string = homedir()): P
 
   const config = (await readConfig(home, version)) ?? defaultConfig(version);
   config.version = version;
+  config.enabled = true;
 
   config.tools = await chooseTools(home, options);
   if (config.tools.length === 0) {
     throw new Error(`No supported tool selected. Supported today: ${IMPLEMENTED_TOOLS.join(', ')}.`);
   }
-  config.style = await chooseStyle(options, config.style, interactive);
   await findBlocks(userScope(home));
 
-  const files = await targetFiles(home, config.tools);
-  config.enabled = options.apply && (!interactive || (await confirmFiles(files)));
-  if (config.enabled) await warnAboutFiles(home, files);
+  await warnAboutFiles(home, await targetFiles(home, config.tools));
 
   const changed = await applyBlocks(home, config);
   await installSkills(home, config.tools, config);
   await writeConfig(home, config);
 
   p.log.success([...changed.map((file) => `✓ ${file}`), `✓ Skills installed: ${SKILL_NAMES.join(', ')}`].join('\n'));
-  p.outro(
-    config.enabled
-      ? 'Done! Your next agent session will be coached, in every project.'
-      : 'Skills installed, coach off. Use the engly-on skill in your agent, or run "engly enable".',
-  );
-}
-
-async function confirmFiles(files: readonly string[]): Promise<boolean> {
-  const choice = guard(
-    await p.select({
-      message: `Turn the coach on? Engly writes only in your user folder, never in your projects:\n${files.map(userLabel).join('\n')}`,
-      options: [
-        { value: 'yes', label: 'Yes' },
-        { value: 'skills', label: 'No, only install the skills' },
-      ],
-    }),
-  );
-  return choice === 'yes';
+  p.outro('Done! Your next agent session will be coached, in every project. Say "engly off" to turn it off.');
 }
 
 async function warnAboutFiles(home: string, files: readonly string[]): Promise<void> {
@@ -133,6 +112,7 @@ async function chooseTools(home: string, options: InitOptions): Promise<ToolId[]
         hint: !IMPLEMENTED_TOOLS.includes(id) ? 'coming soon' : detected.includes(id) ? 'detected' : undefined,
         disabled: !IMPLEMENTED_TOOLS.includes(id),
       })),
+      initialValues: detected.filter((id) => IMPLEMENTED_TOOLS.includes(id)),
       required: true,
     }),
   );
@@ -144,25 +124,4 @@ function keepImplemented(tools: ToolId[]): ToolId[] {
     p.log.warn(`Not supported yet, skipped: ${skipped.map((tool) => adapters[tool].name).join(', ')}`);
   }
   return tools.filter((tool) => IMPLEMENTED_TOOLS.includes(tool));
-}
-
-async function chooseStyle(options: InitOptions, current: Style, interactive: boolean): Promise<Style> {
-  if (options.style) {
-    if (!(STYLES as readonly string[]).includes(options.style)) {
-      throw new Error(`Invalid style "${options.style}". Use: ${STYLES.join(', ')}.`);
-    }
-    return options.style as Style;
-  }
-  if (!interactive) return current;
-
-  return guard(
-    await p.select<Style>({
-      message: 'How detailed should the feedback be?',
-      initialValue: current,
-      options: [
-        { value: 'light', label: 'Light – max 3 corrections' },
-        { value: 'detailed', label: 'Detailed – explain every mistake' },
-      ],
-    }),
-  );
 }

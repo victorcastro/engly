@@ -3,17 +3,9 @@ import { dirname, join } from 'node:path';
 import type { ToolId } from '../adapters/types.js';
 import { CONFIG_FILE } from './paths.js';
 
-export const LEVELS = ['auto', 'A2', 'B1', 'B2', 'C1'] as const;
-export const STYLES = ['light', 'detailed'] as const;
-
-export type Level = (typeof LEVELS)[number];
-export type Style = (typeof STYLES)[number];
-
 export interface EnglyConfig {
   version: string;
   language: string;
-  level: Level;
-  style: Style;
   reviewEnglish: boolean;
   enabled: boolean;
   tools: ToolId[];
@@ -23,8 +15,6 @@ export function defaultConfig(version: string): EnglyConfig {
   return {
     version,
     language: 'auto',
-    level: 'auto',
-    style: 'light',
     reviewEnglish: true,
     enabled: true,
     tools: [],
@@ -71,12 +61,6 @@ export async function writeConfig(home: string, config: EnglyConfig): Promise<vo
 }
 
 export function validateConfig(config: EnglyConfig): EnglyConfig {
-  if (!(LEVELS as readonly string[]).includes(config.level)) {
-    throw new ConfigError(`Invalid level "${config.level}". Use one of: ${LEVELS.join(', ')}.`);
-  }
-  if (!(STYLES as readonly string[]).includes(config.style)) {
-    throw new ConfigError(`Invalid style "${config.style}". Use one of: ${STYLES.join(', ')}.`);
-  }
   if (config.language !== 'auto' && !/^[a-z]{2,3}$/.test(config.language)) {
     throw new ConfigError(`Invalid language "${config.language}". Use "auto" or a language code like "es".`);
   }

@@ -48,7 +48,7 @@ const exists = (file: string) =>
     () => true,
     () => false,
   );
-const install = (tools = 'claude', apply = true) => runInit({ tools, apply }, home);
+const install = (tools = 'claude') => runInit({ tools }, home);
 const config = async () => JSON.parse(await read('.engly/config.json'));
 const setConfig = async (values: object) =>
   write('.engly/config.json', JSON.stringify({ ...(await config()), ...values }));
@@ -58,7 +58,7 @@ const outro = () => vi.mocked(p.outro).mock.calls.join('\n');
 
 describe('init', () => {
   it('asks for --tools when there is no terminal', async () => {
-    await expect(runInit({ apply: true }, home)).rejects.toThrow('Pass the agents with --tools');
+    await expect(runInit({}, home)).rejects.toThrow('Pass the agents with --tools');
     expect(await readdir(home)).toEqual([]);
   });
 
@@ -95,19 +95,30 @@ describe('init', () => {
     expect(warnings()).toContain('near the top');
   });
 
+  it('only asks for the agents, with the detected ones selected', async () => {
+    Object.defineProperty(process.stdin, 'isTTY', { value: true, configurable: true });
+    await mkdir(join(home, '.claude'));
+    await mkdir(join(home, '.cursor'));
+    vi.mocked(p.multiselect).mockResolvedValue(['claude']);
+    await runInit({}, home);
+    expect(p.multiselect).toHaveBeenCalledWith(expect.objectContaining({ initialValues: ['claude'] }));
+    expect(p.select).not.toHaveBeenCalled();
+    expect(p.confirm).not.toHaveBeenCalled();
+    expect(await read(RULE)).toContain(COACH);
+  });
+
+  it('turns the coach on again after a disable', async () => {
+    await install();
+    await setEnabled(home, false);
+    await install();
+    expect(await read(RULE)).toContain(COACH);
+  });
+
   it('can be repeated without duplicating the block', async () => {
     await install('codex');
     const before = await read(CODEX);
     await install('codex');
     expect(await read(CODEX)).toBe(before);
-  });
-
-  it('leaves the coach off with --no-apply, and enable turns it on', async () => {
-    await install('claude', false);
-    expect(await exists(RULE)).toBe(false);
-    expect((await config()).enabled).toBe(false);
-    await setEnabled(home, true);
-    expect(await read(RULE)).toContain(COACH);
   });
 
   it('changes nothing when the markers are broken', async () => {
@@ -176,11 +187,11 @@ describe('disable and enable', () => {
 describe('update', () => {
   it('refreshes the instructions, the skills and the version', async () => {
     await install();
-    await setConfig({ version: '0.0.1', style: 'detailed' });
+    await setConfig({ version: '0.0.1', language: 'es' });
     await write('.claude/skills/engly-on/SKILL.md', 'old');
     await runUpdate(home);
-    expect(await read(RULE)).toContain('explain every mistake');
-    expect(await read('.claude/skills/engly-on/SKILL.md')).toContain('explain every mistake');
+    expect(await read(RULE)).toContain('Native language: es');
+    expect(await read('.claude/skills/engly-on/SKILL.md')).toContain('Native language: es');
     expect((await config()).version).toBe(packageVersion());
   });
 
@@ -194,7 +205,7 @@ describe('update', () => {
   it('keeps the CRLF line endings', async () => {
     await write(CODEX, USER_TEXT.replace(/\n/g, '\r\n'));
     await install('codex');
-    await setConfig({ style: 'detailed' });
+    await setConfig({ language: 'es' });
     await runUpdate(home);
     expect((await read(CODEX)).replace(/\r\n/g, '')).not.toContain('\n');
   });
@@ -294,7 +305,7 @@ describe('status', () => {
 
   it('warns about old files, other settings and missing skills', async () => {
     await install();
-    await setConfig({ version: '0.0.1', style: 'detailed' });
+    await setConfig({ version: '0.0.1', language: 'es' });
     await rm(join(home, '.claude/skills/engly-review'), { recursive: true });
     await runStatus(home);
     expect(warnings()).toContain('Your files are from Engly v0.0.1');

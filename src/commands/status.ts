@@ -53,8 +53,6 @@ export async function runStatus(home: string): Promise<void> {
   if (config) {
     rows.push(
       ['Version', config.version],
-      ['Style', config.style],
-      ['Level', config.level],
       ['Language', config.language],
       ['Tools', tools.map((tool) => adapters[tool].name).join(', ')],
     );
