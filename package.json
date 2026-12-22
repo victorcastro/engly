@@ -1,6 +1,6 @@
 {
   "name": "engly",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "description": "Your English coach for AI prompts. One command. Every agent. Always on.",
   "type": "module",
   "bin": {
@@ -59,10 +59,10 @@
     "@biomejs/biome": "2.5.14",
     "@types/node": "^24.19.2",
     "@types/update-notifier": "^6.0.8",
-    "@vitest/coverage-v8": "^4.1.11",
+    "@vitest/coverage-v8": "^4.1.12",
     "tsup": "^8.5.1",
     "typescript": "^7.0.2",
-    "vitest": "^4.1.11"
+    "vitest": "^4.1.12"
   },
   "repository": {
     "type": "git",
