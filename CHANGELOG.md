@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - GitHub stars and total npm downloads in the landing page hero, linked to the repository and the npm package. The numbers are read from the public GitHub and npm APIs when the page loads, and each one stays hidden if its API is unavailable.
+- `npm run merge -- <PR>` waits for the pull request checks and squash-merges it only if they all pass, then deletes the branch. Without a number it uses the pull request of the current branch.
 
 ### Changed
 
