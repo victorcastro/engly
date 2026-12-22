@@ -1,55 +1,53 @@
 import { rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { homedir } from 'node:os';
 import * as p from '@clack/prompts';
-import { IMPLEMENTED_TOOLS } from '../adapters/index.js';
-import { removeBlock } from '../core/block.js';
-import { ConfigError, type EnglyConfig, readConfig } from '../core/config.js';
-import { pathExists, writeText } from '../core/fs.js';
-import { hasInstalledSkills, removeSkills } from '../core/install.js';
-import { SKILL_NAMES } from '../core/instructions.js';
+import { pathExists } from '../core/fs.js';
+import { findSkills, removeSkills } from '../core/install.js';
 import { ENGLY_DIR, packageVersion } from '../core/paths.js';
-import { configuredTools, findBlocks } from '../core/project.js';
+import { deleteBlock, findBlocks } from '../core/project.js';
+import { isSameFolder, projectScope, type Scope, userScope } from '../core/scope.js';
 
 export interface RemoveOptions {
   yes?: boolean;
+  project?: boolean;
 }
 
 export async function removeCommand(options: RemoveOptions): Promise<void> {
-  await runRemove(process.cwd(), options);
+  if (!options.project) {
+    await runRemove(userScope(homedir()), options);
+    return;
+  }
+  if (await isSameFolder(process.cwd(), homedir())) {
+    throw new Error('This is your user folder, not a project. Run "engly remove" to uninstall Engly.');
+  }
+  await runRemove(projectScope(process.cwd()), options);
 }
 
-export async function runRemove(cwd: string, options: RemoveOptions): Promise<void> {
-  const version = packageVersion();
-  p.intro(`Engly  v${version}`);
+export async function runRemove(scope: Scope, options: RemoveOptions): Promise<void> {
+  p.intro(`Engly  v${packageVersion()}`);
 
-  let config: EnglyConfig | null = null;
-  try {
-    config = await readConfig(cwd, version);
-  } catch (error) {
-    if (!(error instanceof ConfigError)) throw error;
-  }
+  const blocks = await findBlocks(scope);
+  const hasEnglyDir = await pathExists(scope.path(ENGLY_DIR));
+  const skills = await findSkills(scope);
 
-  const blocks = await findBlocks(cwd, config ? configuredTools(config) : [...IMPLEMENTED_TOOLS]);
-  const hasEnglyDir = await pathExists(join(cwd, ENGLY_DIR));
-  const hasSkills = await hasInstalledSkills(cwd);
-
-  if (blocks.length === 0 && !hasEnglyDir && !hasSkills) {
+  if (blocks.length === 0 && !hasEnglyDir && skills.length === 0) {
     p.outro('Nothing to remove.');
     return;
   }
 
   const plan = [
-    ...blocks.map((block) => `The Engly block in ${block.file}`),
-    ...(hasEnglyDir ? [`The ${ENGLY_DIR}/ folder (settings and instructions)`] : []),
-    ...(hasSkills ? [`The skills: ${SKILL_NAMES.join(', ')}`] : []),
+    ...blocks.map((block) => `The Engly block in ${block.label}`),
+    ...(hasEnglyDir ? [`The ${scope.label(ENGLY_DIR)}/ folder`] : []),
+    ...skills.map((skill) => `The skill ${scope.label(skill)}`),
   ];
 
   if (!options.yes) {
+    const command = options.project ? 'engly remove --project --yes' : 'engly remove --yes';
     if (!process.stdin.isTTY) {
-      throw new Error('No interactive terminal detected. Run "engly remove --yes" to remove without asking.');
+      throw new Error(`No interactive terminal detected. Run "${command}" to remove without asking.`);
     }
     const confirmed = await p.confirm({
-      message: `Remove Engly from this project?\n${plan.map((line) => `  • ${line}`).join('\n')}`,
+      message: `Remove Engly from ${options.project ? 'this project' : 'your user folder'}?\n${plan.map((line) => `  • ${line}`).join('\n')}`,
     });
     if (p.isCancel(confirmed) || !confirmed) {
       p.cancel('Cancelled. Nothing was changed.');
@@ -58,20 +56,10 @@ export async function runRemove(cwd: string, options: RemoveOptions): Promise<vo
     }
   }
 
-  const done: string[] = [];
-  for (const block of blocks) {
-    await writeText(block.path, removeBlock(block.text).text);
-    done.push(`✓ Engly block removed from ${block.file}`);
-  }
-  if (hasSkills) {
-    await removeSkills(cwd);
-    done.push(`✓ Skills removed: ${SKILL_NAMES.join(', ')}`);
-  }
-  if (hasEnglyDir) {
-    await rm(join(cwd, ENGLY_DIR), { recursive: true, force: true });
-    done.push(`✓ ${ENGLY_DIR}/ removed`);
-  }
+  for (const block of blocks) await deleteBlock(block);
+  await removeSkills(scope);
+  await rm(scope.path(ENGLY_DIR), { recursive: true, force: true });
 
-  p.log.success(done.join('\n'));
+  p.log.success(plan.map((line) => `✓ Removed: ${line}`).join('\n'));
   p.outro('Engly removed. Everything outside the Engly block was left untouched.');
 }

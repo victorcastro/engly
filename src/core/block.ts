@@ -30,7 +30,6 @@ export function startMarker(version: string): string {
   return `${START_MARKER_PREFIX} v${version.replace(/^v/, '')} -->`;
 }
 
-// Broken markers throw instead of being repaired: editing around them could destroy user content.
 export function findBlock(text: string): BlockRange | null {
   const starts = [...text.matchAll(START_MARKER_RE)];
   const ends = indexesOf(text, END_MARKER);

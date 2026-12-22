@@ -1,46 +1,24 @@
-import { join } from 'node:path';
 import * as p from '@clack/prompts';
-import { upsertBlock } from '../core/block.js';
 import { writeConfig } from '../core/config.js';
-import { pathExists, writeText } from '../core/fs.js';
-import { writeInstructions } from '../core/install.js';
-import { INSTRUCTIONS_FILE, packageVersion } from '../core/paths.js';
-import { blockContent, candidateFiles, configuredTools, findBlocks, requireConfig } from '../core/project.js';
+import { packageVersion } from '../core/paths.js';
+import { applyBlocks, requireConfig } from '../core/project.js';
 
-export async function setEnabled(cwd: string, enabled: boolean): Promise<void> {
+export async function setEnabled(home: string, enabled: boolean): Promise<void> {
   const version = packageVersion();
   const word = enabled ? 'enabled' : 'disabled';
   p.intro(`Engly  v${version}`);
 
-  const config = await requireConfig(cwd, version);
-  const tools = configuredTools(config);
-  const blocks = await findBlocks(cwd, tools);
+  const config = await requireConfig(home, version);
+  const wasEnabled = config.enabled;
+  config.enabled = enabled;
+  const changed = await applyBlocks(home, config);
 
-  if (blocks.length === 0) {
-    const files = (await candidateFiles(cwd, tools)).join(' or ');
-    p.log.warn(`No Engly block found in ${files}. Run "engly init" to add it.`);
-    p.outro('Nothing changed.');
-    process.exitCode = 1;
-    return;
-  }
-
-  const pending = blocks.filter((block) => (block.state === 'active') !== enabled);
-  if (pending.length === 0 && config.enabled === enabled) {
+  if (changed.length === 0 && wasEnabled === enabled) {
     p.outro(`Engly is already ${word}.`);
     return;
   }
 
-  config.enabled = enabled;
-  for (const block of pending) {
-    const { text } = upsertBlock(block.text, await blockContent(config, block.delivery), { version: config.version });
-    await writeText(block.path, text);
-  }
-  if (enabled && !(await pathExists(join(cwd, INSTRUCTIONS_FILE)))) {
-    await writeInstructions(cwd, config);
-  }
-  await writeConfig(cwd, config);
-
-  const where = pending.length > 0 ? ` in ${pending.map((block) => block.file).join(' and ')}` : '';
-  p.log.success(`✓ Engly ${word}${where}`);
+  await writeConfig(home, config);
+  p.log.success([`✓ Engly ${word} in every project`, ...changed.map((file) => `✓ ${file}`)].join('\n'));
   p.outro('Takes effect in your next agent session.');
 }

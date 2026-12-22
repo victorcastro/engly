@@ -1,19 +1,16 @@
 import { rm, rmdir } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
-import { adapters, skillTargets, type ToolId } from '../adapters/index.js';
+import { dirname } from 'node:path';
+import { skillTargets, type ToolId } from '../adapters/index.js';
 import type { EnglyConfig } from './config.js';
 import { pathExists, writeText } from './fs.js';
-import { readSkill, renderInstructions, SKILL_NAMES } from './instructions.js';
-import { INSTRUCTIONS_FILE } from './paths.js';
+import { renderSkill, SKILL_NAMES } from './instructions.js';
+import { type Scope, userScope } from './scope.js';
 
-export async function writeInstructions(cwd: string, config: EnglyConfig): Promise<void> {
-  await writeText(join(cwd, INSTRUCTIONS_FILE), await renderInstructions(config));
-}
-
-export async function installSkills(cwd: string, tools: readonly ToolId[]): Promise<void> {
+export async function installSkills(home: string, tools: readonly ToolId[], config: EnglyConfig): Promise<void> {
+  const scope = userScope(home);
   for (const dir of skillTargets(tools)) {
     for (const skill of SKILL_NAMES) {
-      await writeText(join(cwd, dir, skill, 'SKILL.md'), await readSkill(skill));
+      await writeText(scope.path(`${dir}/${skill}/SKILL.md`), await renderSkill(skill, config));
     }
   }
 }
@@ -23,55 +20,42 @@ export interface SkillFolderStatus {
   missing: string[];
 }
 
-export async function skillStatus(cwd: string, tools: readonly ToolId[]): Promise<SkillFolderStatus[]> {
+export async function skillStatus(home: string, tools: readonly ToolId[]): Promise<SkillFolderStatus[]> {
+  const scope = userScope(home);
   const folders: SkillFolderStatus[] = [];
   for (const dir of skillTargets(tools)) {
     const missing: string[] = [];
     for (const skill of SKILL_NAMES) {
-      if (!(await pathExists(join(cwd, dir, skill, 'SKILL.md')))) missing.push(skill);
+      if (!(await pathExists(scope.path(`${dir}/${skill}/SKILL.md`)))) missing.push(skill);
     }
-    folders.push({ dir, missing });
+    folders.push({ dir: scope.label(dir), missing });
   }
   return folders;
 }
 
-export async function removeSkills(cwd: string): Promise<string[]> {
-  const dirs = new Set(Object.values(adapters).flatMap((adapter) => adapter.skillDirs));
-  const removed: string[] = [];
-
-  for (const dir of dirs) {
-    let removedHere = false;
+export async function findSkills(scope: Scope): Promise<string[]> {
+  const found: string[] = [];
+  for (const dir of scope.skillDirs) {
     for (const skill of SKILL_NAMES) {
-      const path = join(cwd, dir, skill);
-      if (!(await pathExists(path))) continue;
-      await rm(path, { recursive: true, force: true });
-      removed.push(join(dir, skill));
-      removedHere = true;
-    }
-    if (removedHere) await removeEmptyDirs(cwd, dir);
-  }
-
-  return removed;
-}
-
-export async function hasInstalledSkills(cwd: string): Promise<boolean> {
-  const dirs = new Set(Object.values(adapters).flatMap((adapter) => adapter.skillDirs));
-  for (const dir of dirs) {
-    for (const skill of SKILL_NAMES) {
-      if (await pathExists(join(cwd, dir, skill))) return true;
+      if (await pathExists(scope.path(`${dir}/${skill}`))) found.push(`${dir}/${skill}`);
     }
   }
-  return false;
+  return found;
 }
 
-async function removeEmptyDirs(cwd: string, relativeDir: string): Promise<void> {
-  let dir = relativeDir;
-  for (let level = 0; level < 2 && dir !== '.'; level++) {
+export async function removeSkills(scope: Scope): Promise<string[]> {
+  const found = await findSkills(scope);
+  for (const skill of found) await rm(scope.path(skill), { recursive: true, force: true });
+  for (const dir of new Set(found.map((skill) => dirname(skill)))) await removeEmptyDirs(scope, dir);
+  return found;
+}
+
+async function removeEmptyDirs(scope: Scope, dir: string): Promise<void> {
+  for (const folder of [dir, dirname(dir)]) {
     try {
-      await rmdir(join(cwd, dir));
+      await rmdir(scope.path(folder));
     } catch {
       return;
     }
-    dir = dirname(dir);
   }
 }

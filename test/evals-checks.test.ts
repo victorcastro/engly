@@ -1,24 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { betterOf, checkOutput, extractNote } from '../evals/checks.mjs';
 
-const TRANSLATE = [
-  '┌ ✨ Engly',
-  '│ Better: "Write a function that adds two numbers."',
-  '└',
-  '',
-  'Here is the function.',
-].join('\n');
-
+const TRANSLATE = '> ✨ **Engly:** Write a function that adds two numbers.\n\nHere is the function.';
 const CORRECTIONS = [
-  '┌ ✨ Engly',
-  '│ • "return" → "returns" (third person)',
-  '│ Better: "Write a function that returns the sum."',
-  '└',
+  '> ✨ **Engly:** Write a function that returns the sum.',
+  '> - "return" → "returns" (third person)',
   '',
   'Here is the function.',
 ].join('\n');
-
-const CORRECT = ['┌ ✨ Engly', '│ ✓ Correct English.', '└', '', 'Here is the function.'].join('\n');
+const CORRECT = '> ✨ **Engly:** ✓ Correct English.\n\nHere is the function.';
 
 function failed(output: string, kind: string) {
   return checkOutput(output, kind)
@@ -31,32 +21,23 @@ describe('extractNote', () => {
     expect(extractNote(CORRECT)).toEqual({ lines: ['✓ Correct English.'], after: 'Here is the function.' });
   });
 
-  it('reads a note quoted as a blockquote', () => {
-    const quoted = CORRECT.split('\n')
-      .map((line) => `> ${line}`)
-      .join('\n');
-    expect(extractNote(quoted)?.lines).toEqual(['✓ Correct English.']);
-  });
-
-  it('returns null without a note', () => {
-    expect(extractNote('Just the answer.')).toBeNull();
-  });
-
-  it('returns null when the box is not closed', () => {
-    expect(extractNote('┌ ✨ Engly\n│ Better: "x"')).toBeNull();
-  });
-
-  it('returns null when the box holds lines that are not part of it', () => {
-    expect(extractNote('┌ ✨ Engly\nstray\n└')).toBeNull();
+  it.each([
+    ['there is no note', 'Just the answer.'],
+    ['the note is not a blockquote', '✨ **Engly:** Do it.\n\nAnswer.'],
+    ['the note is not at the start', `Sure.\n\n${CORRECT}`],
+    ['the task is glued to the note', '> ✨ **Engly:** Do it.\nAnswer.'],
+    ['the note is a box', '┌ ✨ Engly\n│ Better: "Do it."\n└\n\nAnswer.'],
+  ])('returns null when %s', (_name, output) => {
+    expect(extractNote(output)).toBeNull();
   });
 });
 
 describe('betterOf', () => {
-  it('reads the quoted improved prompt', () => {
-    expect(betterOf(['Better: "Do it."'])).toBe('Do it.');
+  it('reads the improved prompt', () => {
+    expect(betterOf(['Do it.', '- "a" → "b" (reason)'])).toBe('Do it.');
   });
 
-  it('returns null when there is no Better line', () => {
+  it('returns null for a confirmation', () => {
     expect(betterOf(['✓ Correct English.'])).toBeNull();
   });
 });
@@ -87,24 +68,24 @@ describe('checkOutput', () => {
   });
 
   it('rejects more than three bullets', () => {
-    const bullets = Array.from({ length: 4 }, (_, i) => `│ • "a${i}" → "b${i}" (reason)`);
-    const output = ['┌ ✨ Engly', ...bullets, '│ Better: "Fixed."', '└', 'Answer.'].join('\n');
-    expect(failed(output, 'corrections')).toEqual(['max-bullets']);
+    const bullets = Array.from({ length: 4 }, (_, i) => `> - "a${i}" → "b${i}" (reason)`);
+    const output = ['> ✨ **Engly:** Fixed.', ...bullets, '', 'Answer.'].join('\n');
+    expect(failed(output, 'corrections')).toEqual(['max-lines', 'max-bullets']);
   });
 
-  it('rejects a note longer than six lines', () => {
-    const lines = Array.from({ length: 7 }, (_, i) => `│ line ${i}`);
-    const output = ['┌ ✨ Engly', ...lines, '└', 'Answer.'].join('\n');
+  it('rejects a note longer than four lines', () => {
+    const lines = Array.from({ length: 4 }, (_, i) => `> line ${i}`);
+    const output = ['> ✨ **Engly:** Fixed.', ...lines, '', 'Answer.'].join('\n');
     expect(failed(output, 'correct')).toContain('max-lines');
   });
 
-  it('rejects a Better line that is not English', () => {
-    const output = ['┌ ✨ Engly', '│ Better: "Escribe una función."', '└', 'Answer.'].join('\n');
+  it('rejects an improved prompt that is not English', () => {
+    const output = '> ✨ **Engly:** Escribe una función.\n\nAnswer.';
     expect(failed(output, 'translate')).toEqual(['better-english']);
   });
 
-  it('rejects a note without a Better line', () => {
-    const output = ['┌ ✨ Engly', '│ • "a" → "b" (reason)', '└', 'Answer.'].join('\n');
+  it('rejects a note without an improved prompt', () => {
+    const output = '> ✨ **Engly:**\n> - "a" → "b" (reason)\n\nAnswer.';
     expect(failed(output, 'corrections')).toEqual(['has-better', 'better-english']);
   });
 
@@ -113,8 +94,7 @@ describe('checkOutput', () => {
   });
 
   it('rejects a note that is not followed by the task', () => {
-    const output = ['┌ ✨ Engly', '│ ✓ Correct English.', '└'].join('\n');
-    expect(failed(output, 'correct')).toEqual(['task-done']);
+    expect(failed('> ✨ **Engly:** ✓ Correct English.', 'correct')).toEqual(['task-done']);
   });
 
   it('rejects asking for confirmation', () => {

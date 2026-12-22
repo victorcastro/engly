@@ -1,43 +1,34 @@
-export const MAX_NOTE_LINES = 6;
+export const MAX_NOTE_LINES = 4;
 export const MAX_BULLETS = 3;
 export const CONFIRMATION_LINE = '✓ Correct English.';
 export const KINDS = ['translate', 'mixed', 'corrections', 'correct'];
 
 const NON_ENGLISH_RE = /[ñ¿¡áéíóúàèìòùâêîôûãõçüäöß]/i;
 const CONFIRMATION_RE = /\b(?:shall I proceed|should I proceed|do you want me to|would you like me to)\b/i;
-const BETTER_RE = /^Better:\s*"?(.*?)"?$/;
+const HEADER_RE = /^✨ \*\*Engly:\*\*\s*(.*)$/;
 
 /**
  * @param {string} output
  * @returns {{ lines: string[], after: string } | null}
  */
 export function extractNote(output) {
-  const lines = output.split('\n').map((line) => line.trim().replace(/^>\s*/, ''));
-  const start = lines.findIndex((line) => line.startsWith('┌ ✨ Engly'));
-  if (start === -1) return null;
+  const lines = output.trim().split('\n');
+  const end = lines.findIndex((line) => !line.startsWith('>'));
+  const quoted = end === -1 ? lines : lines.slice(0, end);
+  const after = end === -1 ? [] : lines.slice(end);
+  if (after.length > 0 && after[0]?.trim() !== '') return null;
 
-  const end = lines.findIndex((line, index) => index > start && line.startsWith('└'));
-  if (end === -1) return null;
+  const [first = '', ...rest] = quoted.map((line) => line.replace(/^>\s?/, '').trimEnd());
+  const header = HEADER_RE.exec(first);
+  if (!header) return null;
 
-  const body = lines.slice(start + 1, end);
-  if (!body.every((line) => line.startsWith('│'))) return null;
-
-  return {
-    lines: body.map((line) => line.replace(/^│\s?/, '').trimEnd()),
-    after: lines
-      .slice(end + 1)
-      .join('\n')
-      .trim(),
-  };
+  return { lines: [header[1] ?? '', ...rest], after: after.join('\n').trim() };
 }
 
 /** @param {string[]} lines */
 export function betterOf(lines) {
-  for (const line of lines) {
-    const match = BETTER_RE.exec(line);
-    if (match) return match[1] ?? '';
-  }
-  return null;
+  const [first = ''] = lines;
+  return first === '' || first === CONFIRMATION_LINE ? null : first;
 }
 
 /**
@@ -52,8 +43,8 @@ export function checkOutput(output, kind) {
   if (!note) return [{ name: 'note-format', pass: false }];
 
   const better = betterOf(note.lines);
-  const bullets = note.lines.filter((line) => line.startsWith('•'));
-  const hasBetter = better !== null && better.length > 0;
+  const bullets = note.lines.filter((line) => line.startsWith('- '));
+  const hasBetter = better !== null;
   const betterIsEnglish = hasBetter && !NON_ENGLISH_RE.test(better);
 
   const results = [

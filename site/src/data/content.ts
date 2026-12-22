@@ -20,7 +20,7 @@ export const facts = [
   { label: `v${pkg.version}` },
   { accent: '0', label: 'API keys' },
   { accent: '0', label: 'CLI telemetry' },
-  { label: 'Levels A2–C1' },
+  { label: 'C1 English' },
   { label: 'Any native language' },
 ];
 
@@ -33,12 +33,10 @@ export const terminalLines: { kind: TerminalKind; text: string }[] = [
   { kind: 'cmd', text: initCommand },
   { kind: 'brand', text: `✨ Engly ${pkg.version}` },
   { kind: 'q', text: '? Agents to set up › Claude Code, Codex' },
-  { kind: 'q', text: '? Coaching style › light' },
-  { kind: 'ok', text: '✓ Created .engly/config.json' },
-  { kind: 'ok', text: '✓ Added skills engly-on, engly-off, engly-review' },
-  { kind: 'ok', text: '✓ Linked .engly/engly.md in CLAUDE.md' },
-  { kind: 'ok', text: '✓ Added the coach to AGENTS.md' },
-  { kind: 'out', text: 'Done. Open your agent and write as usual.' },
+  { kind: 'ok', text: '✓ ~/.claude/rules/engly.md' },
+  { kind: 'ok', text: '✓ ~/.codex/AGENTS.md' },
+  { kind: 'ok', text: '✓ Skills installed: engly-on, engly-off, engly-review' },
+  { kind: 'out', text: 'Done! Your next agent session will be coached, in every project.' },
 ];
 
 export const demoTabs = ['Write in your language', 'Write in English with mistakes', 'Already correct'];
@@ -64,8 +62,8 @@ export const features: { title: string; body: string }[] = [
     body: 'The agent you already use does the coaching. Engly only writes files.',
   },
   {
-    title: 'Any level, any language',
-    body: 'A2–C1. <code>auto</code> infers your level and native language, and catches typical mistakes from it: false friends, calques, word order.',
+    title: 'C1 English, from any language',
+    body: 'Every suggestion is written in natural, precise C1 English. Engly infers your native language and catches its typical mistakes: false friends, calques, word order.',
   },
   {
     title: 'Translate to English',
@@ -80,17 +78,21 @@ export const features: { title: string; body: string }[] = [
     body: '<code>/engly-review</code> (<code>$engly-review</code> in Codex) numbers every mistake with an explanation, an improved version and a more formal alternative.',
   },
   {
-    title: 'Session controls',
-    body: '<code>/engly-off</code> and <code>/engly-on</code> in chat (<code>$engly-off</code>, <code>$engly-on</code> in Codex). <code>engly enable|disable</code> per project, permanently.',
+    title: 'Your projects stay clean',
+    body: 'Engly lives in your user folder. It never writes in a repository, so there is nothing to commit and your teammates never see it.',
+  },
+  {
+    title: 'On and off from the chat',
+    body: '<code>/engly-off</code> and <code>/engly-on</code> in chat (<code>$engly-off</code>, <code>$engly-on</code> in Codex). Your choice is remembered in every project.',
   },
 ];
 
 export const agents: { name: string; file: string; available?: boolean }[] = [
-  { name: 'Claude Code', file: 'CLAUDE.md', available: true },
-  { name: 'Codex', file: 'AGENTS.md', available: true },
-  { name: 'OpenCode', file: 'AGENTS.md', available: true },
-  { name: 'Cursor', file: '.cursor/rules/engly.mdc' },
-  { name: 'GitHub Copilot', file: '.github/copilot-instructions.md' },
+  { name: 'Claude Code', file: '~/.claude/rules/engly.md', available: true },
+  { name: 'Codex', file: '~/.codex/AGENTS.md', available: true },
+  { name: 'OpenCode', file: '~/.config/opencode/AGENTS.md', available: true },
+  { name: 'Cursor', file: '~/.cursor' },
+  { name: 'GitHub Copilot', file: '~/.copilot' },
 ];
 
 export const faq: { question: string; answer: string }[] = [
@@ -98,6 +100,11 @@ export const faq: { question: string; answer: string }[] = [
     question: 'Does it cost anything or send my prompts anywhere?',
     answer:
       'No. There is no server, no keys and no telemetry in the coaching. The CLI only checks npm once a day to let you know about new versions.',
+  },
+  {
+    question: 'Does it change my repository?',
+    answer:
+      'No. Everything goes in your user folder. If a project still has files from Engly 1.x, run <code>engly remove --project</code> there.',
   },
   {
     question: 'Which agents does it work with?',

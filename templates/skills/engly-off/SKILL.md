@@ -1,16 +1,20 @@
 ---
 name: engly-off
-description: Pause the Engly English coach for the rest of this session. Use when the user says "engly off", asks to stop being corrected, or is in a hurry.
+description: Disable the Engly English coach. Use when the user says "engly off" or asks to stop having their English corrected.
+allowed-tools: Bash(engly disable)
 ---
 
 # Engly off
 
-Stop adding Engly notes and stop correcting the user's English for the rest of this session.
+1. Stop adding Engly notes and stop correcting the user's English, starting now.
+2. Run `engly disable` in the terminal, so new sessions start with the coach off. It only writes in the user's home folder, never in the project.
 
-Reply with exactly:
+If the command works, reply with exactly:
 
-> Engly paused for this session. Say "engly on" to resume.
+> Engly disabled. Say "engly on" to enable it again.
 
-Then keep working normally. Coaching resumes only when the user says "engly on", runs `engly-on`, or starts a new session.
+If the command fails or is not allowed, reply with exactly:
 
-This only affects the current session. To disable Engly permanently, the user can run `engly disable` in the terminal.
+> Engly paused for this session only. Run `engly disable` in your terminal to turn it off everywhere.
+
+Then keep working normally.
