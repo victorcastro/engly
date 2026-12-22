@@ -59,6 +59,24 @@ engly init
 
 Open your agent in any project. Your next prompt will be coached. 🎉
 
+## What it looks like
+
+You write:
+
+```text
+make that the function return the users who has more than 3 orders
+```
+
+Your agent starts its reply with a short note, then does the task:
+
+> ✨ **Engly:** Make the function return the users who have more than 3 orders.
+> - "make that the function return" → "make the function return" (no "that" after "make")
+> - "users who has" → "users who have" (plural subject)
+
+If you write in another language, you get only the English version. If your English is already correct, you get only a confirmation:
+
+> ✨ **Engly:** ✓ Correct English.
+
 ## Your projects stay clean
 
 Engly is a personal tool, so it lives only in your user folder. It never writes in a repository, and your teammates never see it:
@@ -71,16 +89,6 @@ Engly is a personal tool, so it lives only in your user folder. It never writes 
 
 `CLAUDE_CONFIG_DIR`, `CODEX_HOME` and `XDG_CONFIG_HOME` are respected.
 
-### Coming from Engly 1.x
-
-Version 1 added files to each project. Update the CLI, run `engly init` once, and then clean each project:
-
-```sh
-engly remove --project
-```
-
-It removes the Engly block from `CLAUDE.md` and `AGENTS.md`, the Engly skills and the `.engly/` folder. The rest of your files stay as they were. Settings from a project's `.engly/config.json` are not carried over.
-
 ## Commands
 
 | Command | Description |
@@ -89,7 +97,7 @@ It removes the Engly block from `CLAUDE.md` and `AGENTS.md`, the Engly skills an
 | `engly update` | Refresh skills and instructions to the installed version |
 | `engly enable` / `disable` | Turn the coach on or off in every project |
 | `engly status` | Show where Engly is installed and whether it is active |
-| `engly remove` | Remove everything Engly added to your user folder |
+| `engly remove` | Remove everything Engly added to your user folder. Flag: `--yes` to skip the confirmation |
 | `engly remove --project` | Remove the files Engly 1.x added to the current project |
 
 In chat: `/engly-on`, `/engly-off`, `/engly-review` in Claude Code, `$engly-on`, `$engly-off`, `$engly-review` in Codex. `engly-on` and `engly-off` take effect right away and are remembered in new sessions.
