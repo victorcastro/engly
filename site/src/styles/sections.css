@@ -62,6 +62,8 @@
 }
 
 .chat-engly {
+  padding-left: 12px;
+  border-left: 3px solid var(--tacc);
   color: var(--tacc);
 }
 

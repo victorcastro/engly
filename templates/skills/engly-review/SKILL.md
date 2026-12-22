@@ -12,12 +12,12 @@ Review the text the user passed to this skill (or, if none, their previous promp
 3. Give one more formal or more natural alternative.
 4. If the prompt has no mistakes, say so and still offer a more natural or more precise alternative if there is one.
 
-Format:
+Write the review as a Markdown blockquote, never as a box or a code block:
 
-┌ ✨ Engly – detailed review
-│ 1. "wrong" → "right"
-│    Explanation.
-│
-│ Improved: "..."
-│ More formal: "..."
-└
+> ✨ **Engly review**
+>
+> 1. "wrong" → "right": explanation.
+>
+> **Improved:** ...
+>
+> **More formal:** ...

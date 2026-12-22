@@ -28,16 +28,14 @@ import SectionHead from './SectionHead.astro';
     }
   </div>
   <div class="window chat">
-    <div class="window-bar chat-bar"><span class="t-warm">✻</span>Claude Code<span>engly · light</span></div>
+    <div class="window-bar chat-bar"><span class="t-warm">✻</span>Claude Code<span>engly</span></div>
 
     <div class="chat-body" role="tabpanel" id="demo-panel-0" aria-labelledby="demo-tab-0" tabindex="0">
       <div class="chat-prompt">
         <span class="t-mut">&gt; </span>arregla el bug del login que no deja entrar cuando el password tiene espacios
       </div>
       <div class="chat-engly">
-        <span class="ln">┌ ✨ Engly</span>
-        <span class="ln">│ <span class="t-hint">Better:</span> <span class="t-fg">"Fix the login bug that blocks users when the password contains spaces."</span></span>
-        <span class="ln">└</span>
+        <span class="ln"><span class="t-hint">✨ Engly:</span> <span class="t-fg">Fix the login bug that blocks users when the password contains spaces.</span></span>
       </div>
       <div class="chat-agent">
         <span class="ln"><span class="t-fg">●</span> Reading src/auth/login.ts…</span>
@@ -50,11 +48,9 @@ import SectionHead from './SectionHead.astro';
         <span class="t-mut">&gt; </span><span class="t-err">make that the</span> function return the users <span class="t-err">who has</span> more than 3 orders
       </div>
       <div class="chat-engly">
-        <span class="ln">┌ ✨ Engly</span>
-        <span class="ln">│ <span class="t-fg">• <span class="t-err">"make that the function return"</span> → <span class="t-ok">"make the function return"</span></span></span>
-        <span class="ln">│ <span class="t-fg">• <span class="t-err">"users who has"</span> → <span class="t-ok">"users who have"</span> <span class="t-mut">(plural subject)</span></span></span>
-        <span class="ln">│ <span class="t-hint">Better:</span> <span class="t-fg">"Make the function return users with more than 3 orders."</span></span>
-        <span class="ln">└</span>
+        <span class="ln"><span class="t-hint">✨ Engly:</span> <span class="t-fg">Make the function return users with more than 3 orders.</span></span>
+        <span class="ln"><span class="t-fg">• <span class="t-err">"make that the function return"</span> → <span class="t-ok">"make the function return"</span></span></span>
+        <span class="ln"><span class="t-fg">• <span class="t-err">"users who has"</span> → <span class="t-ok">"users who have"</span> <span class="t-mut">(plural subject)</span></span></span>
       </div>
       <div class="chat-agent">
         <span class="ln"><span class="t-fg">●</span> Updating getUsers() to filter by order count…</span>
@@ -64,9 +60,7 @@ import SectionHead from './SectionHead.astro';
     <div class="chat-body" role="tabpanel" id="demo-panel-2" aria-labelledby="demo-tab-2" tabindex="0" hidden>
       <div class="chat-prompt"><span class="t-mut">&gt; </span>Add a loading spinner to the checkout button.</div>
       <div class="chat-engly">
-        <span class="ln">┌ ✨ Engly</span>
-        <span class="ln">│ <span class="t-ok">✓ Correct English.</span></span>
-        <span class="ln">└</span>
+        <span class="ln"><span class="t-hint">✨ Engly:</span> <span class="t-ok">✓ Correct English.</span></span>
       </div>
       <div class="chat-agent">
         <span class="ln"><span class="t-fg">●</span> Adding a spinner to CheckoutButton while the request is pending…</span>

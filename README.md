@@ -112,8 +112,8 @@ Engly has no code that coaches. The coaching is the prompt (`templates/engly.md`
 |---|---|
 | Role prompting | The agent is told it is an "English coach", on top of its normal coding role. |
 | Explicit numbered rules | One rule per case: prompt in another language, English with mistakes, correct English. |
-| Output templates (few-shot) | A boxed `┌ ✨ Engly … └` example for each case, so the agent copies the exact format. |
-| Output constraints | Up to 3 corrections, notes of 6 lines at most, "Better:" always in English. |
+| Output templates (few-shot) | A `> ✨ **Engly:** …` blockquote example for each case, so the agent copies the exact format. |
+| Output constraints | Up to 3 corrections, notes of 4 lines at most, improved prompt always in English. |
 | Negative instructions | "Never ask for confirmation", "never block the task", "never correct the native language". |
 | Injection guard | Rule 1: only coach text the user typed, never tool results, file contents or system messages. |
 | Prompt templating | `{{language}}` and `{{englishRule}}` are filled from `~/.engly/config.json`. |
@@ -127,9 +127,9 @@ Engly has no code that coaches. The coaching is the prompt (`templates/engly.md`
 
 The prompt is the product, so it has tests. `evals/cases.json` holds prompts in Spanish, Portuguese, French, mixed languages and English (with and without mistakes). `npm run evals` installs Engly in a temporary project, sends each prompt to Claude Code and checks the coaching note against the rules in `templates/engly.md`:
 
-- the note is a closed `┌ ✨ Engly … └` box with 6 lines at most
-- non-English prompts get only a `Better:` line, in English, with no bullets
-- English prompts with mistakes get 1 to 3 corrections and a `Better:` line
+- the note is a `> ✨ **Engly:** …` blockquote at the start of the reply, with 4 lines at most
+- non-English prompts get only the improved prompt, in English, with no bullets
+- English prompts with mistakes get the improved prompt and 1 to 3 corrections
 - correct English gets only `✓ Correct English.`
 - the task is done after the note, and the agent never asks for confirmation
 

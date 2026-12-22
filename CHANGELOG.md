@@ -13,11 +13,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** settings live in `~/.engly/config.json`. Project settings are not carried over.
 - **Breaking:** `engly enable` and `engly disable` apply to every project.
 - The `engly-on` and `engly-off` skills turn the coach on and off right away and also for new sessions. Before, they only affected the current session.
+- The coaching note is a Markdown blockquote with the improved prompt first and the corrections below, 4 lines at most. The old `┌ │ └` box broke on narrow and mobile screens. `engly-review` uses the same style.
 - `engly init` asks only one question, which agents you use, with the detected ones already selected.
 
 ### Removed
 
-- **Breaking:** the `detailed` style, the `style` setting and `engly init --style`. Feedback is always light: 3 corrections and 6 lines at most. For a full explanation use the `engly-review` skill.
+- **Breaking:** the `detailed` style, the `style` setting and `engly init --style`. Feedback is always light: 3 corrections at most. For a full explanation use the `engly-review` skill.
 - **Breaking:** the `level` setting. Every suggestion now aims at C1 English.
 - **Breaking:** `engly init --no-apply`. To install with the coach off, run `engly init` and then `engly disable`.
 
