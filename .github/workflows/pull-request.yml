@@ -46,9 +46,23 @@ jobs:
       - name: Type check (tsc)
         run: npm run typecheck
 
+  security-audit:
+    name: Security Audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Audit runtime dependencies (npm audit)
+        run: npm audit --omit=dev --audit-level=high
+
   unit-tests:
     name: Unit Tests
-    needs: [version-policy, static-analysis]
+    needs: [version-policy, static-analysis, security-audit]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -61,7 +75,7 @@ jobs:
 
   build-package:
     name: Build Package
-    needs: [version-policy, static-analysis]
+    needs: [version-policy, static-analysis, security-audit]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -114,7 +128,7 @@ jobs:
 
   build-site:
     name: Build Site
-    needs: [version-policy, static-analysis]
+    needs: [version-policy, static-analysis, security-audit]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -131,7 +145,7 @@ jobs:
   required-checks:
     name: Required checks
     if: always()
-    needs: [version-policy, static-analysis, unit-tests, build-package, smoke-tests, build-site]
+    needs: [version-policy, static-analysis, security-audit, unit-tests, build-package, smoke-tests, build-site]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
