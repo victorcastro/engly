@@ -5,6 +5,12 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.10.0] - 2026-12-22
+
+### Added
+
+- GitHub stars and total npm downloads in the landing page hero, linked to the repository and the npm package. The numbers are read from the public GitHub and npm APIs when the page loads, and each one stays hidden if its API is unavailable.
+
 ## [1.9.0] - 2026-10-26
 
 ### Added

@@ -1,5 +1,5 @@
 ---
-import { initCommand, installCommand, repoUrl, terminalLines } from '../data/content';
+import { initCommand, installCommand, npmUrl, packageName, repoName, repoUrl, terminalLines } from '../data/content';
 import CopyButton from './CopyButton.astro';
 ---
 
@@ -15,6 +15,10 @@ import CopyButton from './CopyButton.astro';
       <a href={repoUrl} class="btn btn--lg btn--outline" data-track="cta_click" data-track-cta="view_github" data-track-location="hero">View on GitHub <span aria-hidden="true">→</span></a>
     </div>
     <p class="hero-note">Works today with Claude Code, Codex and OpenCode · more agents soon</p>
+    <p class="hero-note hero-stats">
+      <a href={repoUrl} data-stat="stars" data-id={repoName} data-track="link_click" data-track-link="GitHub stars" data-track-location="hero" hidden><span aria-hidden="true">★</span> <strong data-count></strong> GitHub stars</a>
+      <a href={npmUrl} data-stat="downloads" data-id={packageName} data-track="link_click" data-track-link="npm downloads" data-track-location="hero" hidden><span aria-hidden="true">↓</span> <strong data-count></strong> npm downloads</a>
+    </p>
   </div>
 
   <div class="terminal" data-terminal>

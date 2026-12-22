@@ -1,6 +1,8 @@
 import pkg from '../../../package.json';
 
-export const repoUrl = 'https://github.com/victorcastro/engly';
+export const packageName = pkg.name;
+export const repoName = 'victorcastro/engly';
+export const repoUrl = `https://github.com/${repoName}`;
 export const npmUrl = 'https://www.npmjs.com/package/engly';
 export const installCommand = 'npm install -g engly';
 export const initCommand = 'engly init';
